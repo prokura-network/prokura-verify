@@ -34,7 +34,7 @@ x402 wraps errors thrown in its hooks in a plain `Error`; `guard.wrapFetch()` re
 | Intent field | Value |
 |---|---|
 | `amount` | the requirement's `amount` (v2) or `maxAmountRequired` (v1), from atomic units to two decimals; sub-cent prices are refused, not rounded |
-| `currency` | from the asset: USDC on Base, Base Sepolia, Ethereum, Ethereum Sepolia, Polygon and Solana; add others with `assets` |
+| `currency` | from the asset: USDC on Base, Base Sepolia, Ethereum, Ethereum Sepolia, Polygon and Solana, and native XNO (30 decimals) on `nano:mainnet`; add others with `assets` |
 | `payee` | `{"type": "domain", "value": <host of the resource>}`, or a parent domain you give as `payeeDomain` |
 | `purpose` | `purpose`, default `api_usage` |
 | `rail` | `x402` |

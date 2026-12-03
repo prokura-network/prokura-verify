@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { atomicToDecimal, ProkuraMappingError, requirementToIntent } from "../src/index.ts";
+import { atomicToDecimal, KNOWN_NATIVE_ASSETS, ProkuraMappingError, requirementToIntent } from "../src/index.ts";
 import { challengeV2, USDC_BASE_SEPOLIA } from "./helpers.ts";
 
 test("atomicToDecimal: whole cents only", () => {
@@ -93,5 +93,60 @@ test("refuses what Prokura cannot express", () => {
   assert.equal(
     requirementToIntent(none, none.accepts[0]!, {}, "https://fallback.example.com/r").payee.value,
     "fallback.example.com",
+  );
+});
+
+const RAW_PER_XNO = 10n ** 30n;
+
+/** A v2 challenge for the nano:mainnet exact scheme: native XNO, amount in raw. */
+function nanoChallenge(url: string, raw: bigint, network = "nano:mainnet", asset = "XNO") {
+  return {
+    x402Version: 2,
+    resource: { url, description: "Weather forecast", mimeType: "application/json" },
+    accepts: [
+      {
+        scheme: "exact",
+        network,
+        asset,
+        amount: raw.toString(),
+        payTo: "nano_1111111111111111111111111111111111111111111111111111hifc8npp",
+        maxTimeoutSeconds: 60,
+        extra: {},
+      },
+    ],
+  };
+}
+
+test("nano:mainnet: XNO is a known native asset with 30 decimals", () => {
+  const pr = nanoChallenge("https://api.weather.example.com/forecast", (5n * RAW_PER_XNO) / 100n); // 0.05 XNO
+  const intent = requirementToIntent(pr, pr.accepts[0]!);
+  assert.equal(intent.amount, "0.05");
+  assert.equal(intent.currency, "XNO");
+  assert.equal(intent.rail, "x402");
+  assert.equal(intent.payee.value, "api.weather.example.com");
+  const lower = nanoChallenge("https://a.example.com/x", 2n * RAW_PER_XNO, "nano:mainnet", "xno");
+  assert.equal(requirementToIntent(lower, lower.accepts[0]!).amount, "2.00");
+  assert.equal(KNOWN_NATIVE_ASSETS["nano:mainnet"]?.xno?.decimals, 30);
+});
+
+test("nano:mainnet: sub-cent XNO prices are refused, not rounded", () => {
+  const sub = nanoChallenge("https://a.example.com/x", RAW_PER_XNO / 1000n); // 0.001 XNO
+  assert.throws(() => requirementToIntent(sub, sub.accepts[0]!), /below one cent/);
+  const odd = nanoChallenge("https://a.example.com/x", RAW_PER_XNO / 100n + 1n); // one raw over 0.01 XNO
+  assert.throws(() => requirementToIntent(odd, odd.accepts[0]!), /not whole cents/);
+});
+
+test("native assets match only on their own network", () => {
+  for (const network of ["eip155:8453", "nano:testnet", "constructor", "__proto__"]) {
+    const pr = nanoChallenge("https://a.example.com/x", RAW_PER_XNO, network);
+    assert.throws(() => requirementToIntent(pr, pr.accepts[0]!), /unknown/);
+  }
+  const proto = nanoChallenge("https://a.example.com/x", RAW_PER_XNO, "nano:mainnet", "toString");
+  assert.throws(() => requirementToIntent(proto, proto.accepts[0]!), /unknown/);
+  // The assets option still wins over the built-in entry.
+  const pr = nanoChallenge("https://a.example.com/x", RAW_PER_XNO);
+  assert.equal(
+    requirementToIntent(pr, pr.accepts[0]!, { assets: { XNO: { currency: "NANO", decimals: 30 } } }).currency,
+    "NANO",
   );
 });

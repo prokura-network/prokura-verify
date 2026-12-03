@@ -27,6 +27,16 @@ export const KNOWN_ASSETS: Readonly<Record<string, AssetInfo>> = {
   "4zmmc9srt5ri5x14gagxhaii3gnpaeerypjgzjdncdu": { currency: "USDC", decimals: 6 },
 };
 
+/**
+ * Native coins of networks without a token contract, by network and then
+ * asset name (compared case-insensitively). Only a requirement on that exact
+ * network matches, so the asset string alone never selects one.
+ */
+export const KNOWN_NATIVE_ASSETS: Readonly<Record<string, Readonly<Record<string, AssetInfo>>>> = {
+  // Nano: the nano:mainnet exact scheme prices in raw, 1 XNO = 10^30 raw
+  "nano:mainnet": { xno: { currency: "XNO", decimals: 30 } },
+};
+
 export interface MappingOptions {
   /** Purpose code the mandate allows. Default "api_usage". */
   purpose?: string;
@@ -105,7 +115,8 @@ export function requirementToIntent(
 ): ProkuraIntentArgs {
   const atomic = requirement.amount ?? requirement.maxAmountRequired;
   if (atomic === undefined) throw new ProkuraMappingError("the requirement has no amount");
-  const asset = opts.assets?.[requirement.asset] ?? lookupAsset(requirement.asset, opts.assets);
+  const asset =
+    opts.assets?.[requirement.asset] ?? lookupAsset(requirement.asset, opts.assets, requirement.network);
   if (!asset)
     throw new ProkuraMappingError(
       `asset ${requirement.asset} on ${requirement.network} is unknown; pass it in the assets option`,
@@ -138,8 +149,11 @@ export function requirementToIntent(
   return intent;
 }
 
-function lookupAsset(address: string, extra?: Record<string, AssetInfo>): AssetInfo | undefined {
+function lookupAsset(address: string, extra?: Record<string, AssetInfo>, network?: string): AssetInfo | undefined {
   const key = address.toLowerCase();
   if (extra) for (const [k, v] of Object.entries(extra)) if (k.toLowerCase() === key) return v;
-  return KNOWN_ASSETS[key];
+  if (Object.hasOwn(KNOWN_ASSETS, key)) return KNOWN_ASSETS[key];
+  const native =
+    network !== undefined && Object.hasOwn(KNOWN_NATIVE_ASSETS, network) ? KNOWN_NATIVE_ASSETS[network] : undefined;
+  return native && Object.hasOwn(native, key) ? native[key] : undefined;
 }
