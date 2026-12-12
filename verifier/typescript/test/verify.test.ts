@@ -624,6 +624,11 @@ test("contiguous export of both interleaved sessions stays verified", () => {
 const LAG =
   "LAG (revocation M1-REVOKE seq 1 receivedAt 2026-04-01T10:00:02.000Z " +
   "is before readAt 2026-04-01T10:00:04.000Z and above revocationSeq 0)";
+const EQUAL_LAG =
+  "LAG (revocation M1-REVOKE seq 1 receivedAt 2026-04-01T10:00:02.000Z " +
+  "equals readAt 2026-04-01T10:00:02.000Z and is above revocationSeq 0)";
+const NOT_COMPARED =
+  "NOT_COMPARED (revocation M1-REVOKE omits receivedAt and revocationSeq)";
 
 test("exports written before the receipt fields have no revocation-read check", () => {
   const names = [...REAL, "synthetic-chain.json", "synthetic-parent-revocation.json", "synthetic-rotation.json"];
@@ -755,6 +760,49 @@ test("revocation between allow and execution is revocationRead=LAG", () => {
   assert.equal(report.records[2].revocationRead, LAG);
 });
 
+test("equal instants are LAG by revocationSeq, and a revocation without timing is NOT_COMPARED", () => {
+  const equal = fx("synthetic-revocation-equal-seq.json");
+  const eq = verifyNachweis(equal, { serverKey: equal.server });
+  assert.equal(eq.ok, true, JSON.stringify(eq, null, 2));
+  assert.equal(eq.verdict, "verified");
+  assert.equal(eq.revocationReadsLagging, 1);
+  assert.equal(eq.records[1].revocation, "OK");
+  assert.equal(eq.records[2].revocationRead, EQUAL_LAG);
+  assert.equal(equal.records[1].receivedAt, equal.records[2].statusAtSubmission.readAt);
+  assert.ok(equal.records[1].receivedAt <= equal.records[1].createdAt);
+  assert.equal(verdictLine(eq), "VERIFIED (1 revocation read lags a revocation received earlier)");
+  const dir = mkdtempSync(join(tmpdir(), "nachweis-"));
+  const equalPath = join(dir, "equal.json");
+  writeFileSync(equalPath, JSON.stringify(equal));
+  const equalText = runCli(equalPath, equal.server);
+  assert.equal(equalText.status, 0, equalText.stderr);
+  assert.match(equalText.stdout, /revocationRead=LAG/);
+  assert.equal(equalText.stdout.trim().split("\n").at(-1), "VERIFIED (1 revocation read lags a revocation received earlier)");
+
+  const missing = fx("synthetic-revocation-not-compared.json");
+  const nc = verifyNachweis(missing, { serverKey: missing.server });
+  assert.equal(nc.ok, true, JSON.stringify(nc, null, 2));
+  assert.equal(nc.verdict, "verified");
+  assert.equal(nc.revocationReadsLagging, 0);
+  assert.equal(nc.records[1].revocation, "OK");
+  assert.equal(missing.records[1].requestedBy, "did:web:example.org");
+  assert.equal(missing.records[1].receivedAt, undefined);
+  assert.equal(missing.records[1].revocationSeq, undefined);
+  assert.equal(nc.records[2].revocationRead, NOT_COMPARED);
+  assert.equal(verdictLine(nc), "VERIFIED");
+  const missingPath = join(dir, "not-compared.json");
+  writeFileSync(missingPath, JSON.stringify(missing));
+  const missingText = runCli(missingPath, missing.server);
+  assert.equal(missingText.status, 0, missingText.stderr);
+  assert.match(missingText.stdout, /revocationRead=NOT_COMPARED/);
+  assert.equal(missingText.stdout.trim().split("\n").at(-1), "VERIFIED");
+  const jsonOut = runCli(missingPath, missing.server, true);
+  assert.equal(jsonOut.status, 0, jsonOut.stderr);
+  const report = JSON.parse(jsonOut.stdout);
+  assert.equal(report.records[2].revocationRead, NOT_COMPARED);
+  assert.equal(report.revocationReadsLagging, 0);
+});
+
 test("revocationRead LAG follows recorded instants, not the time strings", () => {
   const reflected = verifyGap((rs) => { rs[2].statusAtSubmission.revocationSeq = 1; });
   assert.equal(reflected.ok, true);
@@ -769,7 +817,8 @@ test("revocationRead LAG follows recorded instants, not the time strings", () =>
 
   const same = verifyGap((rs) => { rs[2].statusAtSubmission.readAt = "2026-04-01T10:00:02.000Z"; });
   assert.equal(same.ok, true);
-  assert.equal(same.records[2].revocationRead, "OK");
+  assert.equal(same.records[2].revocationRead, EQUAL_LAG);
+  assert.equal(same.revocationReadsLagging, 1);
 
   const equalOffset = verifyGap((rs) => {
     rs[1].receivedAt = "2026-04-01T10:00:04.000+00:00";
@@ -777,7 +826,11 @@ test("revocationRead LAG follows recorded instants, not the time strings", () =>
     rs[2].statusAtSubmission.readAt = "2026-04-01T10:00:04.000Z";
   });
   assert.equal(equalOffset.ok, true);
-  assert.equal(equalOffset.records[2].revocationRead, "OK");
+  assert.equal(
+    equalOffset.records[2].revocationRead,
+    "LAG (revocation M1-REVOKE seq 1 receivedAt 2026-04-01T10:00:04.000+00:00 " +
+      "equals readAt 2026-04-01T10:00:04.000Z and is above revocationSeq 0)",
+  );
 
   // 09:00 at UTC-2 is 11:00Z, after the 10:00Z read. String order would say otherwise.
   const laterInUtc = verifyGap((rs) => {
@@ -822,7 +875,9 @@ test("revocationRead LAG follows recorded instants, not the time strings", () =>
   });
   assert.equal(partial.ok, true);
   assert.equal(partial.records[1].revocation, "OK");
-  assert.equal(partial.records[2].revocationRead, "OK");
+  assert.equal(partial.records[2].revocationRead, NOT_COMPARED);
+  assert.equal(partial.revocationReadsLagging, 0);
+  assert.equal(verdictLine(partial), "VERIFIED");
 
   const omitted = verifyGap((rs) => {
     for (const key of ["requestedBy", "receivedAt", "receivedAtClock", "revocationSeq"]) delete rs[1][key];
@@ -855,6 +910,141 @@ test("revocationRead LAG follows recorded instants, not the time strings", () =>
   assert.equal(both.revocationReadsLagging, 2);
   assert.ok(kinds(both, "execution").every((rec) => rec.revocationRead === LAG));
   assert.equal(verdictLine(both), "VERIFIED (2 revocation reads lag a revocation received earlier)");
+});
+
+test("equal timestamps use revocationSeq, and a revocation that cannot be ordered is NOT_COMPARED", () => {
+  const included = verifyGap((rs) => {
+    rs[2].statusAtSubmission.readAt = "2026-04-01T10:00:02.000Z";
+    rs[2].statusAtSubmission.revocationSeq = 1;
+  });
+  assert.equal(included.ok, true);
+  assert.equal(included.records[2].revocationRead, "OK");
+  assert.equal(included.revocationReadsLagging, 0);
+
+  const ahead = verifyGap((rs) => {
+    rs[2].statusAtSubmission.readAt = "2026-04-01T10:00:02.000Z";
+    rs[2].statusAtSubmission.revocationSeq = 2;
+  });
+  assert.equal(ahead.records[2].revocationRead, "OK");
+
+  const second = verifyGap((rs) => {
+    rs[1].receivedAt = "2026-04-01T10:00:02Z";
+    rs[1].createdAt = "2026-04-01T10:00:03Z";
+    rs[2].statusAtSubmission.readAt = "2026-04-01T10:00:02Z";
+  });
+  assert.equal(
+    second.records[2].revocationRead,
+    "LAG (revocation M1-REVOKE seq 1 receivedAt 2026-04-01T10:00:02Z " +
+      "equals readAt 2026-04-01T10:00:02Z and is above revocationSeq 0)",
+  );
+
+  // The smallest sequence is the one named, even when a later sequence is strictly earlier.
+  const tie = verifyGap((rs) => {
+    rs[2].statusAtSubmission.readAt = "2026-04-01T10:00:02.000Z";
+    const extra = structuredClone(rs[1]);
+    extra.id = "M1-AAA";
+    extra.revocationSeq = 2;
+    extra.receivedAt = "2026-04-01T10:00:01.000Z";
+    extra.createdAt = "2026-04-01T10:00:01.500Z";
+    rs.splice(2, 0, extra);
+  });
+  assert.equal(kinds(tie, "execution")[0].revocationRead, EQUAL_LAG);
+
+  const noTime = verifyGap((rs) => { delete rs[1].receivedAt; });
+  assert.equal(noTime.ok, true);
+  assert.equal(noTime.records[1].revocation, "OK");
+  assert.equal(noTime.records[2].revocationRead, "NOT_COMPARED (revocation M1-REVOKE omits receivedAt)");
+  assert.equal(noTime.revocationReadsLagging, 0);
+  assert.equal(verdictLine(noTime), "VERIFIED");
+
+  const noSeq = verifyGap((rs) => { delete rs[1].revocationSeq; });
+  assert.equal(noSeq.records[1].revocation, "OK");
+  assert.equal(noSeq.records[2].revocationRead, "NOT_COMPARED (revocation M1-REVOKE omits revocationSeq)");
+
+  const bare = verifyGap((rs) => {
+    for (const key of ["requestedBy", "receivedAt", "receivedAtClock", "revocationSeq"]) delete rs[1][key];
+  });
+  assert.equal(bare.ok, true);
+  assert.equal(bare.records[1].revocation, undefined);
+  assert.equal(bare.records[2].revocationRead, NOT_COMPARED);
+  assert.equal(verdictLine(bare), "VERIFIED");
+
+  const unnamed = verifyGap((rs) => {
+    rs[1].id = null;
+    delete rs[1].receivedAt;
+    delete rs[1].revocationSeq;
+  });
+  assert.equal(unnamed.records[2].revocationRead, "NOT_COMPARED (revocation ? omits receivedAt and revocationSeq)");
+
+  const pick = verifyGap((rs) => {
+    delete rs[1].receivedAt;
+    delete rs[1].receivedAtClock;
+    const extra = structuredClone(rs[1]);
+    extra.id = "M1-AAA";
+    extra.receivedAt = "2026-04-01T10:00:02.000Z";
+    extra.receivedAtClock = "operator";
+    delete extra.revocationSeq;
+    rs.splice(1, 0, extra);
+  });
+  assert.equal(kinds(pick, "execution")[0].revocationRead, "NOT_COMPARED (revocation M1-AAA omits revocationSeq)");
+
+  // A lag is reported even when another same-mandate revocation cannot be ordered.
+  const lagAndBare = verifyGap((rs) => {
+    const extra = structuredClone(rs[1]);
+    extra.id = "M1-BARE";
+    delete extra.receivedAt;
+    delete extra.receivedAtClock;
+    delete extra.revocationSeq;
+    rs.splice(2, 0, extra);
+  });
+  assert.equal(kinds(lagAndBare, "execution")[0].revocationRead, LAG);
+  assert.equal(lagAndBare.revocationReadsLagging, 1);
+
+  // A comparable revocation that does not lag does not hide one that cannot be ordered.
+  const reflectedAndBare = verifyGap((rs) => {
+    rs[2].statusAtSubmission.revocationSeq = 1;
+    const extra = structuredClone(rs[1]);
+    extra.id = "M1-BARE";
+    delete extra.receivedAt;
+    delete extra.receivedAtClock;
+    delete extra.revocationSeq;
+    rs.splice(2, 0, extra);
+  });
+  assert.equal(
+    kinds(reflectedAndBare, "execution")[0].revocationRead,
+    "NOT_COMPARED (revocation M1-BARE omits receivedAt and revocationSeq)",
+  );
+  assert.equal(reflectedAndBare.revocationReadsLagging, 0);
+  assert.equal(verdictLine(reflectedAndBare), "VERIFIED");
+
+  // No revocation record in the export: the read stays OK.
+  const none = verifyGap((rs) => { rs.splice(1, 1); });
+  assert.equal(none.ok, true);
+  assert.equal(kinds(none, "execution")[0].revocationRead, "OK");
+  assert.equal(none.revocationReadsLagging, 0);
+  assert.equal(verdictLine(none), "VERIFIED");
+
+  // A parent (different mandate) is not compared, even when it omits the timing fields.
+  const parent = verifyGap((rs) => {
+    rs[1].mandateId = "PARENT";
+    delete rs[1].receivedAt;
+    delete rs[1].revocationSeq;
+  });
+  assert.equal(parent.ok, true);
+  assert.equal(parent.records[2].revocationRead, "OK");
+
+  // receivedAt may equal the revocation record's createdAt. The execution's createdAt is not compared with readAt.
+  const writtenWithReceipt = verifyGap((rs) => { rs[1].receivedAt = rs[1].createdAt; });
+  assert.equal(writtenWithReceipt.records[1].revocation, "OK");
+  assert.match(String(writtenWithReceipt.records[2].revocationRead), /^LAG /);
+
+  const writtenBeforeRead = verifyGap((rs) => {
+    rs[2].createdAt = "2026-04-01T10:00:03.000Z";
+    rs[2].statusAtSubmission.revocationSeq = 1;
+  });
+  assert.equal(writtenBeforeRead.ok, true);
+  assert.equal(writtenBeforeRead.records[2].revocationRead, "OK");
+  assert.equal(writtenBeforeRead.records[1].revocation, "OK");
 });
 
 test("revocation receipt fields must be well-formed, and a bad field stays signed", () => {
@@ -905,6 +1095,7 @@ test("statusAtSubmission and receivedAt are covered by the record hash", () => {
   const gone = verifyNachweis(dropped, { serverKey: dropped.server });
   assert.equal(gone.records[1].hash, "FAIL");
   assert.equal(gone.ok, false);
+  assert.equal(gone.records[2].revocationRead, "NOT_COMPARED (revocation M1-REVOKE omits receivedAt)");
 });
 
 test("verdict line qualifies a revocation read that lags", () => {

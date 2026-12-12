@@ -279,10 +279,21 @@ function submissionShape(value: unknown): string {
   return "OK";
 }
 
+/** Absent timing keys, or null when both `receivedAt` and `revocationSeq` are present. */
+function omittedTiming(rev: NachweisRecord): string | null {
+  const missing: string[] = [];
+  if (!Object.hasOwn(rev, "receivedAt")) missing.push("receivedAt");
+  if (!Object.hasOwn(rev, "revocationSeq")) missing.push("revocationSeq");
+  return missing.length === 0 ? null : missing.join(" and ");
+}
+
 /**
  * §3.8. Shape of optional fields, then LAG when a revocation was received before
- * an execution's status read and is above the sequence that read recorded.
- * Returns how many execution records are LAG. LAG does not fail the export.
+ * the execution's status read, or at the same instant with a higher sequence.
+ * A same-mandate revocation that omits receivedAt or revocationSeq is NOT_COMPARED
+ * when nothing qualifies as LAG. Returns how many execution records are LAG.
+ * LAG and NOT_COMPARED do not fail the export. An execution's createdAt is not
+ * compared with readAt.
  */
 function applyRevocationChecks(records: NachweisRecord[], results: RecordResult[]): number {
   const seqs = new Map<unknown, number[]>();
@@ -315,25 +326,39 @@ function applyRevocationChecks(records: NachweisRecord[], results: RecordResult[
     const readAt = epochMs(status.readAt);
     const seen = status.revocationSeq;
     const mandate = record.mandateId;
-    if (typeof mandate !== "string" || readAt === null) return;
+    if (typeof mandate !== "string" || readAt === null || !isSeq(seen, 0)) return;
     const lagged = usable.filter((rev) => {
       if (rev.mandateId !== mandate) return false;
       const got = epochMs(rev.receivedAt);
       const seq = rev.revocationSeq;
-      return got !== null && isSeq(seq, 1) && isSeq(seen, 0) && got < readAt && seq > seen;
+      return got !== null && isSeq(seq, 1) && got <= readAt && seq > seen;
     });
-    if (lagged.length === 0) return;
-    lagged.sort((a, b) => {
-      const bySeq = (a.revocationSeq as number) - (b.revocationSeq as number);
-      if (bySeq !== 0) return bySeq;
+    if (lagged.length > 0) {
+      lagged.sort((a, b) => {
+        const bySeq = (a.revocationSeq as number) - (b.revocationSeq as number);
+        if (bySeq !== 0) return bySeq;
+        const ai = idSort(a.id), bi = idSort(b.id);
+        return ai < bi ? -1 : ai > bi ? 1 : 0;
+      });
+      const rev = lagged[0]!;
+      const got = epochMs(rev.receivedAt);
+      const rid = typeof rev.id === "string" ? rev.id : "?";
+      const detail = got === readAt
+        ? `equals readAt ${status.readAt} and is above revocationSeq ${seen}`
+        : `is before readAt ${status.readAt} and above revocationSeq ${seen}`;
+      results[i]!.revocationRead =
+        `LAG (revocation ${rid} seq ${rev.revocationSeq} receivedAt ${rev.receivedAt} ${detail})`;
+      return;
+    }
+    const incomparable = records.filter((rev) => rev.kind === "revocation" && rev.mandateId === mandate && omittedTiming(rev) !== null);
+    if (incomparable.length === 0) return;
+    incomparable.sort((a, b) => {
       const ai = idSort(a.id), bi = idSort(b.id);
       return ai < bi ? -1 : ai > bi ? 1 : 0;
     });
-    const rev = lagged[0]!;
+    const rev = incomparable[0]!;
     const rid = typeof rev.id === "string" ? rev.id : "?";
-    results[i]!.revocationRead =
-      `LAG (revocation ${rid} seq ${rev.revocationSeq} receivedAt ${rev.receivedAt} ` +
-      `is before readAt ${status.readAt} and above revocationSeq ${seen})`;
+    results[i]!.revocationRead = `NOT_COMPARED (revocation ${rid} omits ${omittedTiming(rev)})`;
   });
   return results.filter((rec) => typeof rec.revocationRead === "string" && rec.revocationRead.startsWith("LAG")).length;
 }

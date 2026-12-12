@@ -490,10 +490,23 @@ def _id_sort(value: Any) -> str:
     return value if isinstance(value, str) else ""
 
 
+def _omitted_timing(rev: Dict[str, Any]) -> Optional[str]:
+    """Absent timing keys, or None when both receivedAt and revocationSeq are present."""
+    missing = []
+    if "receivedAt" not in rev:
+        missing.append("receivedAt")
+    if "revocationSeq" not in rev:
+        missing.append("revocationSeq")
+    return " and ".join(missing) if missing else None
+
+
 def _apply_revocation_checks(records: Sequence[Any], results: List[Dict[str, Any]]) -> int:
     """§3.8. Shape of optional fields, then LAG when a revocation was received before
-    an execution's status read and is above the sequence that read recorded.
-    Returns how many execution records are LAG. LAG does not fail the export."""
+    the execution's status read, or at the same instant with a higher sequence.
+    A same-mandate revocation that omits receivedAt or revocationSeq is NOT_COMPARED
+    when nothing qualifies as LAG. Returns how many execution records are LAG.
+    LAG and NOT_COMPARED do not fail the export. An execution's createdAt is not
+    compared with readAt."""
     seqs: Dict[Any, List[Any]] = {}
     for record in records:
         if not isinstance(record, dict) or record.get("kind") != "revocation":
@@ -525,7 +538,7 @@ def _apply_revocation_checks(records: Sequence[Any], results: List[Dict[str, Any
         read_at = _epoch_ms(status.get("readAt"))
         seen = status.get("revocationSeq")
         mandate = record.get("mandateId")
-        if not isinstance(mandate, str) or read_at is None:
+        if not isinstance(mandate, str) or read_at is None or not _is_seq(seen, 0):
             continue
         lagged = []
         for rev in usable:
@@ -533,19 +546,36 @@ def _apply_revocation_checks(records: Sequence[Any], results: List[Dict[str, Any
                 continue
             got = _epoch_ms(rev.get("receivedAt"))
             seq = rev.get("revocationSeq")
-            if got is None or not _is_seq(seq, 1) or not _is_seq(seen, 0):
+            if got is None or not _is_seq(seq, 1):
                 continue
-            if got < read_at and seq > seen:
+            if got <= read_at and seq > seen:
                 lagged.append(rev)
-        if not lagged:
+        if lagged:
+            lagged.sort(key=lambda rev: (int(rev.get("revocationSeq")), _id_sort(rev.get("id"))))
+            rev = lagged[0]
+            got = _epoch_ms(rev.get("receivedAt"))
+            rid = rev.get("id") if isinstance(rev.get("id"), str) else "?"
+            if got == read_at:
+                detail = f"equals readAt {status.get('readAt')} and is above revocationSeq {int(seen)}"
+            else:
+                detail = f"is before readAt {status.get('readAt')} and above revocationSeq {int(seen)}"
+            results[i]["revocationRead"] = (
+                f"LAG (revocation {rid} seq {int(rev.get('revocationSeq'))} receivedAt {rev.get('receivedAt')} "
+                f"{detail})"
+            )
             continue
-        lagged.sort(key=lambda rev: (int(rev.get("revocationSeq")), _id_sort(rev.get("id"))))
-        rev = lagged[0]
+        incomparable = []
+        for rev in records:
+            if not isinstance(rev, dict) or rev.get("kind") != "revocation" or rev.get("mandateId") != mandate:
+                continue
+            if _omitted_timing(rev) is not None:
+                incomparable.append(rev)
+        if not incomparable:
+            continue
+        incomparable.sort(key=lambda rev: _id_sort(rev.get("id")))
+        rev = incomparable[0]
         rid = rev.get("id") if isinstance(rev.get("id"), str) else "?"
-        results[i]["revocationRead"] = (
-            f"LAG (revocation {rid} seq {int(rev.get('revocationSeq'))} receivedAt {rev.get('receivedAt')} "
-            f"is before readAt {status.get('readAt')} and above revocationSeq {int(seen)})"
-        )
+        results[i]["revocationRead"] = f"NOT_COMPARED (revocation {rid} omits {_omitted_timing(rev)})"
     return sum(1 for rec in results if str(rec.get("revocationRead", "")).startswith("LAG"))
 
 
@@ -590,9 +620,11 @@ def verify_nachweis(doc: Any, server_key: PinnedKeys = None) -> Dict[str, Any]:
 
     Optional §2.4 fields are accepted when absent. When present, a revocation
     record is checked as "revocation" and an execution's statusAtSubmission as
-    "revocationRead" (§3.8). A revocation received before that read and above the
-    sequence it recorded is "LAG". LAG does not fail ok. revocationReadsLagging
-    counts those execution records.
+    "revocationRead" (§3.8). A revocation received before that read, or at the
+    same instant with a higher revocationSeq, is "LAG". A same-mandate revocation
+    that omits receivedAt or revocationSeq is "NOT_COMPARED" when nothing is LAG.
+    LAG and NOT_COMPARED do not fail ok. revocationReadsLagging counts LAG only.
+    NOT_COMPARED is not the receipt resolver's NOT_CHECKED (§8.4).
     """
     warnings: List[str] = []
     # A bare list is not an export: it has no proof slot. Only a JSON object can be ABSENT.

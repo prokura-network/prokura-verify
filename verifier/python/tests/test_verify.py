@@ -621,6 +621,11 @@ _LAG = (
     "LAG (revocation M1-REVOKE seq 1 receivedAt 2026-04-01T10:00:02.000Z "
     "is before readAt 2026-04-01T10:00:04.000Z and above revocationSeq 0)"
 )
+_EQUAL_LAG = (
+    "LAG (revocation M1-REVOKE seq 1 receivedAt 2026-04-01T10:00:02.000Z "
+    "equals readAt 2026-04-01T10:00:02.000Z and is above revocationSeq 0)"
+)
+_NOT_COMPARED = "NOT_COMPARED (revocation M1-REVOKE omits receivedAt and revocationSeq)"
 
 
 def test_pre_receipt_exports_have_no_revocation_read_check():
@@ -741,6 +746,44 @@ def test_revocation_between_allow_and_execution_is_lag(tmp_path, capsys):
     assert report["records"][2]["revocationRead"] == _LAG
 
 
+def test_equal_instants_are_lag_by_seq_and_missing_timing_is_not_compared(tmp_path, capsys):
+    equal = fx("synthetic-revocation-equal-seq.json")
+    eq = verify_nachweis(equal, equal["server"])
+    assert eq["ok"] is True, json.dumps(eq, indent=2)
+    assert eq["verdict"] == "verified" and eq["revocationReadsLagging"] == 1
+    assert eq["records"][1]["revocation"] == "OK"
+    assert eq["records"][2]["revocationRead"] == _EQUAL_LAG
+    assert equal["records"][1]["receivedAt"] == equal["records"][2]["statusAtSubmission"]["readAt"]
+    assert equal["records"][1]["receivedAt"] <= equal["records"][1]["createdAt"]
+    assert verdict_line(eq) == "VERIFIED (1 revocation read lags a revocation received earlier)"
+    equal_path = tmp_path / "equal.json"
+    equal_path.write_text(json.dumps(equal), encoding="utf-8")
+    assert main([str(equal_path), "--server-key", equal["server"]]) == 0
+    equal_text = capsys.readouterr().out
+    assert "revocationRead=LAG" in equal_text
+    assert equal_text.strip().splitlines()[-1] == "VERIFIED (1 revocation read lags a revocation received earlier)"
+
+    missing = fx("synthetic-revocation-not-compared.json")
+    nc = verify_nachweis(missing, missing["server"])
+    assert nc["ok"] is True, json.dumps(nc, indent=2)
+    assert nc["verdict"] == "verified" and nc["revocationReadsLagging"] == 0
+    assert nc["records"][1]["revocation"] == "OK"
+    assert missing["records"][1]["requestedBy"] == "did:web:example.org"
+    assert "receivedAt" not in missing["records"][1] and "revocationSeq" not in missing["records"][1]
+    assert nc["records"][2]["revocationRead"] == _NOT_COMPARED
+    assert verdict_line(nc) == "VERIFIED"
+    missing_path = tmp_path / "not-compared.json"
+    missing_path.write_text(json.dumps(missing), encoding="utf-8")
+    assert main([str(missing_path), "--server-key", missing["server"]]) == 0
+    missing_text = capsys.readouterr().out
+    assert "revocationRead=NOT_COMPARED" in missing_text
+    assert missing_text.strip().splitlines()[-1] == "VERIFIED"
+    assert main([str(missing_path), "--server-key", missing["server"], "--json"]) == 0
+    report = json.loads(capsys.readouterr().out)
+    assert report["records"][2]["revocationRead"] == _NOT_COMPARED
+    assert report["revocationReadsLagging"] == 0
+
+
 def test_revocation_read_lag_follows_recorded_instants():
     reflected = _verify_gap(lambda rs: rs[2]["statusAtSubmission"].__setitem__("revocationSeq", 1))
     assert reflected["ok"] and reflected["records"][2]["revocationRead"] == "OK"
@@ -751,14 +794,18 @@ def test_revocation_read_lag_follows_recorded_instants():
     assert after["ok"] and after["records"][2]["revocationRead"] == "OK"
 
     same = _verify_gap(lambda rs: rs[2]["statusAtSubmission"].__setitem__("readAt", "2026-04-01T10:00:02.000Z"))
-    assert same["ok"] and same["records"][2]["revocationRead"] == "OK"
+    assert same["ok"] and same["records"][2]["revocationRead"] == _EQUAL_LAG
+    assert same["revocationReadsLagging"] == 1
 
     def offset_equal(rs):
         rs[1]["receivedAt"] = "2026-04-01T10:00:04.000+00:00"
         rs[1]["createdAt"] = "2026-04-01T10:00:04.500Z"
         rs[2]["statusAtSubmission"]["readAt"] = "2026-04-01T10:00:04.000Z"
     equal_offset = _verify_gap(offset_equal)
-    assert equal_offset["ok"] and equal_offset["records"][2]["revocationRead"] == "OK"
+    assert equal_offset["ok"] and equal_offset["records"][2]["revocationRead"] == (
+        "LAG (revocation M1-REVOKE seq 1 receivedAt 2026-04-01T10:00:04.000+00:00 "
+        "equals readAt 2026-04-01T10:00:04.000Z and is above revocationSeq 0)"
+    )
 
     # 09:00 at UTC-2 is 11:00Z, after the 10:00Z read. String order would say otherwise.
     def looks_earlier(rs):
@@ -795,7 +842,8 @@ def test_revocation_read_lag_follows_recorded_instants():
             del rs[1][key]
     partial = _verify_gap(only_requester)
     assert partial["ok"] and partial["records"][1]["revocation"] == "OK"
-    assert partial["records"][2]["revocationRead"] == "OK"
+    assert partial["records"][2]["revocationRead"] == _NOT_COMPARED
+    assert partial["revocationReadsLagging"] == 0 and verdict_line(partial) == "VERIFIED"
 
     def omit(rs):
         for key in ("requestedBy", "receivedAt", "receivedAtClock", "revocationSeq"):
@@ -824,6 +872,121 @@ def test_revocation_read_lag_follows_recorded_instants():
     assert both["ok"] and both["revocationReadsLagging"] == 2
     assert all(rec["revocationRead"] == _LAG for rec in _kinds(both, "execution"))
     assert verdict_line(both) == "VERIFIED (2 revocation reads lag a revocation received earlier)"
+
+
+def test_equal_timestamps_use_revocation_seq_and_omitted_timing_is_not_compared():
+    def included(rs):
+        rs[2]["statusAtSubmission"]["readAt"] = "2026-04-01T10:00:02.000Z"
+        rs[2]["statusAtSubmission"]["revocationSeq"] = 1
+    got = _verify_gap(included)
+    assert got["ok"] and got["records"][2]["revocationRead"] == "OK" and got["revocationReadsLagging"] == 0
+
+    def ahead(rs):
+        rs[2]["statusAtSubmission"]["readAt"] = "2026-04-01T10:00:02.000Z"
+        rs[2]["statusAtSubmission"]["revocationSeq"] = 2
+    assert _verify_gap(ahead)["records"][2]["revocationRead"] == "OK"
+
+    def second(rs):
+        rs[1]["receivedAt"] = "2026-04-01T10:00:02Z"
+        rs[1]["createdAt"] = "2026-04-01T10:00:03Z"
+        rs[2]["statusAtSubmission"]["readAt"] = "2026-04-01T10:00:02Z"
+    assert _verify_gap(second)["records"][2]["revocationRead"] == (
+        "LAG (revocation M1-REVOKE seq 1 receivedAt 2026-04-01T10:00:02Z "
+        "equals readAt 2026-04-01T10:00:02Z and is above revocationSeq 0)"
+    )
+
+    def tie(rs):
+        rs[2]["statusAtSubmission"]["readAt"] = "2026-04-01T10:00:02.000Z"
+        extra = copy.deepcopy(rs[1])
+        extra["id"] = "M1-AAA"
+        extra["revocationSeq"] = 2
+        extra["receivedAt"] = "2026-04-01T10:00:01.000Z"
+        extra["createdAt"] = "2026-04-01T10:00:01.500Z"
+        rs.insert(2, extra)
+    assert _kinds(_verify_gap(tie), "execution")[0]["revocationRead"] == _EQUAL_LAG
+
+    no_time = _verify_gap(lambda rs: rs[1].pop("receivedAt"))
+    assert no_time["ok"] and no_time["records"][1]["revocation"] == "OK"
+    assert no_time["records"][2]["revocationRead"] == "NOT_COMPARED (revocation M1-REVOKE omits receivedAt)"
+    assert no_time["revocationReadsLagging"] == 0 and verdict_line(no_time) == "VERIFIED"
+
+    no_seq = _verify_gap(lambda rs: rs[1].pop("revocationSeq"))
+    assert no_seq["records"][1]["revocation"] == "OK"
+    assert no_seq["records"][2]["revocationRead"] == "NOT_COMPARED (revocation M1-REVOKE omits revocationSeq)"
+
+    def bare(rs):
+        for key in ("requestedBy", "receivedAt", "receivedAtClock", "revocationSeq"):
+            del rs[1][key]
+    bare_report = _verify_gap(bare)
+    assert bare_report["ok"] and "revocation" not in bare_report["records"][1]
+    assert bare_report["records"][2]["revocationRead"] == _NOT_COMPARED
+    assert verdict_line(bare_report) == "VERIFIED"
+
+    def unnamed(rs):
+        rs[1]["id"] = None
+        del rs[1]["receivedAt"]
+        del rs[1]["revocationSeq"]
+    assert _verify_gap(unnamed)["records"][2]["revocationRead"] == (
+        "NOT_COMPARED (revocation ? omits receivedAt and revocationSeq)"
+    )
+
+    def pick(rs):
+        del rs[1]["receivedAt"]
+        del rs[1]["receivedAtClock"]
+        extra = copy.deepcopy(rs[1])
+        extra["id"] = "M1-AAA"
+        extra["receivedAt"] = "2026-04-01T10:00:02.000Z"
+        extra["receivedAtClock"] = "operator"
+        del extra["revocationSeq"]
+        rs.insert(1, extra)
+    assert _kinds(_verify_gap(pick), "execution")[0]["revocationRead"] == (
+        "NOT_COMPARED (revocation M1-AAA omits revocationSeq)"
+    )
+
+    def lag_and_bare(rs):
+        extra = copy.deepcopy(rs[1])
+        extra["id"] = "M1-BARE"
+        for key in ("receivedAt", "receivedAtClock", "revocationSeq"):
+            del extra[key]
+        rs.insert(2, extra)
+    lag_report = _verify_gap(lag_and_bare)
+    assert _kinds(lag_report, "execution")[0]["revocationRead"] == _LAG
+    assert lag_report["revocationReadsLagging"] == 1
+
+    def reflected_and_bare(rs):
+        rs[2]["statusAtSubmission"]["revocationSeq"] = 1
+        extra = copy.deepcopy(rs[1])
+        extra["id"] = "M1-BARE"
+        for key in ("receivedAt", "receivedAtClock", "revocationSeq"):
+            del extra[key]
+        rs.insert(2, extra)
+    reflected = _verify_gap(reflected_and_bare)
+    assert _kinds(reflected, "execution")[0]["revocationRead"] == (
+        "NOT_COMPARED (revocation M1-BARE omits receivedAt and revocationSeq)"
+    )
+    assert reflected["revocationReadsLagging"] == 0 and verdict_line(reflected) == "VERIFIED"
+
+    none = _verify_gap(lambda rs: rs.pop(1))
+    assert none["ok"] and _kinds(none, "execution")[0]["revocationRead"] == "OK"
+    assert none["revocationReadsLagging"] == 0 and verdict_line(none) == "VERIFIED"
+
+    def parent(rs):
+        rs[1]["mandateId"] = "PARENT"
+        del rs[1]["receivedAt"]
+        del rs[1]["revocationSeq"]
+    parent_report = _verify_gap(parent)
+    assert parent_report["ok"] and parent_report["records"][2]["revocationRead"] == "OK"
+
+    written = _verify_gap(lambda rs: rs[1].__setitem__("receivedAt", rs[1]["createdAt"]))
+    assert written["records"][1]["revocation"] == "OK"
+    assert written["records"][2]["revocationRead"].startswith("LAG ")
+
+    def written_before_read(rs):
+        rs[2]["createdAt"] = "2026-04-01T10:00:03.000Z"
+        rs[2]["statusAtSubmission"]["revocationSeq"] = 1
+    early = _verify_gap(written_before_read)
+    assert early["ok"] and early["records"][2]["revocationRead"] == "OK"
+    assert early["records"][1]["revocation"] == "OK"
 
 
 def test_revocation_receipt_fields_must_be_well_formed():
@@ -872,6 +1035,7 @@ def test_status_at_submission_is_covered_by_the_hash():
     del d["records"][1]["receivedAt"]
     r = verify_nachweis(d, d["server"])
     assert r["records"][1]["hash"] == "FAIL" and not r["ok"]
+    assert r["records"][2]["revocationRead"] == "NOT_COMPARED (revocation M1-REVOKE omits receivedAt)"
 
 
 def test_verdict_line_qualifies_revocation_read_lag():
