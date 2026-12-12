@@ -6,6 +6,8 @@
 //   fixtures/synthetic-rotation.json            a Nachweis whose records span a server key rotation
 //   fixtures/synthetic-parent-revocation.json   unexpired child allowed, then denied after parent revocation
 //   fixtures/synthetic-revocation-gap.json      revocation received between allow and execution
+//   fixtures/synthetic-revocation-equal-seq.json  receivedAt equals readAt; revocationSeq decides LAG
+//   fixtures/synthetic-revocation-not-compared.json  revocation omits receivedAt and revocationSeq
 // None of this is production data: it is signed with throwaway keys made here.
 // Real data lives in nachweis-demo-*.json and root-*.json.
 // Pass --only=parent-revocation to rewrite just that fixture (do not regenerate the others by accident).
@@ -43,6 +45,14 @@ if (onlyArg === "parent-revocation") {
 }
 if (onlyArg === "revocation-gap") {
   writeRevocationGap();
+  process.exit(0);
+}
+if (onlyArg === "revocation-equal-seq") {
+  writeRevocationEqualSeq();
+  process.exit(0);
+}
+if (onlyArg === "revocation-not-compared") {
+  writeRevocationNotCompared();
   process.exit(0);
 }
 
@@ -467,3 +477,180 @@ function writeRevocationGap(): void {
 
 writeParentRevocation();
 writeRevocationGap();
+writeRevocationEqualSeq();
+writeRevocationNotCompared();
+
+// Same chain as the revocation-gap vector, with the receipt fields and times varied.
+function writeRevocationOrdering(opts: {
+  file: string;
+  note: string;
+  exportedAt: string;
+  revocationCreatedAt: string;
+  executionCreatedAt: string;
+  readAt: string;
+  receipt: Record<string, unknown>;
+}): void {
+  const server = newKey();
+  const agent = newKey();
+  const mandateId = "M1";
+  const principal = "did:web:example.org";
+  const payee = { type: "domain", value: "example.org" };
+  const unsigned = {
+    mandateId,
+    agentId: agent.did,
+    amount: "9.00",
+    currency: "EUR",
+    payee,
+    purpose: "software",
+    reference: {},
+    rail: "mollie",
+    protocol: "ap2",
+    nonce: "gap-allow-nonce-01",
+    createdAt: "2026-04-01T10:00:00.000Z",
+  };
+  const intent = { ...unsigned, agentSignature: signJcs(unsigned, agent.privateKey) };
+  const gateState = {
+    now: "2026-04-01T10:00:00.000Z",
+    spentThisPeriod: "0.00",
+    seenInvoiceHashes: [] as string[],
+    seenNonces: [] as string[],
+    revocationBit: false,
+    credentialProofValid: true,
+    stepUpApproved: false,
+  };
+  const common = {
+    mandateId,
+    agentId: agent.did,
+    principalId: principal,
+    rail: "mollie",
+    amount: "9.00",
+    currency: "EUR",
+    payee,
+    stepUp: null,
+    v: 2,
+    agentName: "gap-agent",
+  };
+
+  const records: any[] = [];
+  let prev = GENESIS;
+
+  const allow: any = {
+    ...common,
+    id: "M1-ALLOW",
+    kind: "pay",
+    refId: null,
+    decision: "allow",
+    reasons: ["OK"],
+    gateState,
+    intent,
+    intentHash: intentHash(intent),
+    railRef: null,
+    railStatus: null,
+    prevHash: prev,
+    createdAt: "2026-04-01T10:00:00.500Z",
+    mandateSeq: 1,
+    mandatePrevHash: GENESIS,
+  };
+  allow.hash = recordHash(allow);
+  allow.signature = signHash(allow.hash, server.privateKey);
+  prev = allow.hash;
+  records.push(allow);
+
+  const revocation: any = {
+    id: "M1-REVOKE",
+    kind: "revocation",
+    refId: null,
+    mandateId,
+    agentId: null,
+    principalId: principal,
+    intent: null,
+    intentHash: null,
+    decision: null,
+    reasons: [],
+    stepUp: null,
+    gateState: null,
+    rail: null,
+    railRef: null,
+    railStatus: null,
+    amount: null,
+    currency: null,
+    payee: null,
+    createdAt: opts.revocationCreatedAt,
+    v: 2,
+    mandateSeq: 2,
+    mandatePrevHash: allow.hash,
+    agentName: null,
+    prevHash: prev,
+    ...opts.receipt,
+  };
+  revocation.hash = recordHash(revocation);
+  revocation.signature = signHash(revocation.hash, server.privateKey);
+  prev = revocation.hash;
+  records.push(revocation);
+
+  const execution: any = {
+    ...common,
+    id: "M1-EXEC",
+    kind: "execution",
+    refId: allow.id,
+    decision: null,
+    reasons: [],
+    gateState: null,
+    intent,
+    intentHash: intentHash(intent),
+    railRef: "tr_gap_1",
+    railStatus: null,
+    prevHash: prev,
+    createdAt: opts.executionCreatedAt,
+    mandateSeq: 3,
+    mandatePrevHash: revocation.hash,
+    statusAtSubmission: { readAt: opts.readAt, revocationSeq: 0 },
+  };
+  execution.hash = recordHash(execution);
+  execution.signature = signHash(execution.hash, server.privateKey);
+  records.push(execution);
+
+  const body = {
+    format: "nachweis/v1",
+    note: opts.note,
+    exportedAt: opts.exportedAt,
+    subject: "M1-EXEC",
+    records,
+    server: server.did,
+  };
+  writeFileSync(
+    opts.file,
+    JSON.stringify({ ...body, proof: { type: "Ed25519Canonical", verificationMethod: server.did, signature: signJcs(body, server.privateKey) } }, null, 2) + "\n",
+  );
+  console.log("wrote", opts.file, server.did);
+}
+
+function writeRevocationEqualSeq(): void {
+  const at = "2026-04-01T10:00:02.000Z";
+  writeRevocationOrdering({
+    file: "../../fixtures/synthetic-revocation-equal-seq.json",
+    exportedAt: "2026-04-01T10:00:06.000Z",
+    revocationCreatedAt: "2026-04-01T10:00:02.500Z",
+    executionCreatedAt: "2026-04-01T10:00:03.500Z",
+    readAt: at,
+    receipt: {
+      requestedBy: "did:web:example.org",
+      receivedAt: at,
+      receivedAtClock: "operator",
+      revocationSeq: 1,
+    },
+    note: "SYNTHETIC test data signed with a throwaway key. Not issued by Prokura. An allow is followed by a revocation whose receivedAt (operator clock) is the same instant as the execution record's statusAtSubmission.readAt. The revocation's revocationSeq is 1 and the read records 0, so revocationSeq decides the order: revocationRead=LAG. The execution's createdAt is not compared with readAt. LAG does not fail the export (docs/nachweis-format.md §3.8).",
+  });
+}
+
+function writeRevocationNotCompared(): void {
+  writeRevocationOrdering({
+    file: "../../fixtures/synthetic-revocation-not-compared.json",
+    exportedAt: "2026-04-01T10:00:06.000Z",
+    revocationCreatedAt: "2026-04-01T10:00:02.500Z",
+    executionCreatedAt: "2026-04-01T10:00:05.500Z",
+    readAt: "2026-04-01T10:00:04.000Z",
+    receipt: { requestedBy: "did:web:example.org" },
+    note: "SYNTHETIC test data signed with a throwaway key. Not issued by Prokura. An allow is followed by a revocation that names requestedBy and omits receivedAt and revocationSeq, then an execution with statusAtSubmission. The revocation cannot be ordered against the read, so revocationRead=NOT_COMPARED. NOT_COMPARED is not OK and does not fail the export (docs/nachweis-format.md §3.8). It is not the receipt resolver's NOT_CHECKED (§8.4).",
+  });
+}

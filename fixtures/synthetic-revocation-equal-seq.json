@@ -1,0 +1,154 @@
+{
+  "format": "nachweis/v1",
+  "note": "SYNTHETIC test data signed with a throwaway key. Not issued by Prokura. An allow is followed by a revocation whose receivedAt (operator clock) is the same instant as the execution record's statusAtSubmission.readAt. The revocation's revocationSeq is 1 and the read records 0, so revocationSeq decides the order: revocationRead=LAG. The execution's createdAt is not compared with readAt. LAG does not fail the export (docs/nachweis-format.md §3.8).",
+  "exportedAt": "2026-04-01T10:00:06.000Z",
+  "subject": "M1-EXEC",
+  "records": [
+    {
+      "mandateId": "M1",
+      "agentId": "did:key:z6Mku2fHZ5gDzRzx6joSPMQnXne4HNdPgqzoBn4V1mV9DWji",
+      "principalId": "did:web:example.org",
+      "rail": "mollie",
+      "amount": "9.00",
+      "currency": "EUR",
+      "payee": {
+        "type": "domain",
+        "value": "example.org"
+      },
+      "stepUp": null,
+      "v": 2,
+      "agentName": "gap-agent",
+      "id": "M1-ALLOW",
+      "kind": "pay",
+      "refId": null,
+      "decision": "allow",
+      "reasons": [
+        "OK"
+      ],
+      "gateState": {
+        "now": "2026-04-01T10:00:00.000Z",
+        "spentThisPeriod": "0.00",
+        "seenInvoiceHashes": [],
+        "seenNonces": [],
+        "revocationBit": false,
+        "credentialProofValid": true,
+        "stepUpApproved": false
+      },
+      "intent": {
+        "mandateId": "M1",
+        "agentId": "did:key:z6Mku2fHZ5gDzRzx6joSPMQnXne4HNdPgqzoBn4V1mV9DWji",
+        "amount": "9.00",
+        "currency": "EUR",
+        "payee": {
+          "type": "domain",
+          "value": "example.org"
+        },
+        "purpose": "software",
+        "reference": {},
+        "rail": "mollie",
+        "protocol": "ap2",
+        "nonce": "gap-allow-nonce-01",
+        "createdAt": "2026-04-01T10:00:00.000Z",
+        "agentSignature": "eunYYH4igtSmSxJqSt6403nHiHOy4kPHe44yY5Y0O9vtVjsQM4O1YSjajsuqrdYa61QaR9xclghiP8HW0gXJAg=="
+      },
+      "intentHash": "sha256:df71646b4e5bbecd0484942246e591ede6e668621bfe85b3e74f39bb69849459",
+      "railRef": null,
+      "railStatus": null,
+      "prevHash": "0000000000000000000000000000000000000000000000000000000000000000",
+      "createdAt": "2026-04-01T10:00:00.500Z",
+      "mandateSeq": 1,
+      "mandatePrevHash": "0000000000000000000000000000000000000000000000000000000000000000",
+      "hash": "b79c5d2f8fdcc2335884b0c4cb7ece0a6f72a2660fca55120eeed41f22709fea",
+      "signature": "IMJ89CkJR_s8OtdTbLgOjgHzRDU27Hb7fCV9zjnoFBcLWhqqzkA8NGkxHScq_NvD8KsXlRTlne-owF72aSuoAw=="
+    },
+    {
+      "id": "M1-REVOKE",
+      "kind": "revocation",
+      "refId": null,
+      "mandateId": "M1",
+      "agentId": null,
+      "principalId": "did:web:example.org",
+      "intent": null,
+      "intentHash": null,
+      "decision": null,
+      "reasons": [],
+      "stepUp": null,
+      "gateState": null,
+      "rail": null,
+      "railRef": null,
+      "railStatus": null,
+      "amount": null,
+      "currency": null,
+      "payee": null,
+      "createdAt": "2026-04-01T10:00:02.500Z",
+      "v": 2,
+      "mandateSeq": 2,
+      "mandatePrevHash": "b79c5d2f8fdcc2335884b0c4cb7ece0a6f72a2660fca55120eeed41f22709fea",
+      "agentName": null,
+      "prevHash": "b79c5d2f8fdcc2335884b0c4cb7ece0a6f72a2660fca55120eeed41f22709fea",
+      "requestedBy": "did:web:example.org",
+      "receivedAt": "2026-04-01T10:00:02.000Z",
+      "receivedAtClock": "operator",
+      "revocationSeq": 1,
+      "hash": "8c095faeb2fb765bd47abbccc07828c056d85ecff95b949fc2b74a21fbc32448",
+      "signature": "o61glcvQfwVmZoeX7gE7Mh3lA11QdqE083LOsiHFYJLaS3HOZ6tI87CYbP6Ks99Uo6o6h5eTJ28w6jfn-zZEBQ=="
+    },
+    {
+      "mandateId": "M1",
+      "agentId": "did:key:z6Mku2fHZ5gDzRzx6joSPMQnXne4HNdPgqzoBn4V1mV9DWji",
+      "principalId": "did:web:example.org",
+      "rail": "mollie",
+      "amount": "9.00",
+      "currency": "EUR",
+      "payee": {
+        "type": "domain",
+        "value": "example.org"
+      },
+      "stepUp": null,
+      "v": 2,
+      "agentName": "gap-agent",
+      "id": "M1-EXEC",
+      "kind": "execution",
+      "refId": "M1-ALLOW",
+      "decision": null,
+      "reasons": [],
+      "gateState": null,
+      "intent": {
+        "mandateId": "M1",
+        "agentId": "did:key:z6Mku2fHZ5gDzRzx6joSPMQnXne4HNdPgqzoBn4V1mV9DWji",
+        "amount": "9.00",
+        "currency": "EUR",
+        "payee": {
+          "type": "domain",
+          "value": "example.org"
+        },
+        "purpose": "software",
+        "reference": {},
+        "rail": "mollie",
+        "protocol": "ap2",
+        "nonce": "gap-allow-nonce-01",
+        "createdAt": "2026-04-01T10:00:00.000Z",
+        "agentSignature": "eunYYH4igtSmSxJqSt6403nHiHOy4kPHe44yY5Y0O9vtVjsQM4O1YSjajsuqrdYa61QaR9xclghiP8HW0gXJAg=="
+      },
+      "intentHash": "sha256:df71646b4e5bbecd0484942246e591ede6e668621bfe85b3e74f39bb69849459",
+      "railRef": "tr_gap_1",
+      "railStatus": null,
+      "prevHash": "8c095faeb2fb765bd47abbccc07828c056d85ecff95b949fc2b74a21fbc32448",
+      "createdAt": "2026-04-01T10:00:03.500Z",
+      "mandateSeq": 3,
+      "mandatePrevHash": "8c095faeb2fb765bd47abbccc07828c056d85ecff95b949fc2b74a21fbc32448",
+      "statusAtSubmission": {
+        "readAt": "2026-04-01T10:00:02.000Z",
+        "revocationSeq": 0
+      },
+      "hash": "20cea3107e80b5e1a91912517a99ab0fd36c0d18003b38e423efe3e369421cb7",
+      "signature": "OPn0PYNfiu9Q76f6qBIPncVuwI1klDVxYEBBkom1ZWd6C1oX_jFt7jRulke3yrBas6DSDRhez1b2ayT-Wn2WAQ=="
+    }
+  ],
+  "server": "did:key:z6MkjTXWncqvKpnYHDLRBevaoPBB1589ZRWRkRU7cH1brQJF",
+  "proof": {
+    "type": "Ed25519Canonical",
+    "verificationMethod": "did:key:z6MkjTXWncqvKpnYHDLRBevaoPBB1589ZRWRkRU7cH1brQJF",
+    "signature": "T2505VEeu2Qum9WU-ohYr9-6JwdZ_HeVWxTvvmu8ygbn5cPBUTg6d02pxcMOzsRRRdraSjkGKrQpi61XRUIgCg=="
+  }
+}

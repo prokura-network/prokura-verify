@@ -40,7 +40,7 @@ Verifiers should accept unpadded base64url as well, since the signature bytes ar
   "amount": "12.00",                    // decimal string, two fraction digits
   "currency": "EUR",
   "payee": { "type": "domain", "value": "shop.example" },
-  "createdAt": "2026-11-25T10:31:07.123Z",
+  "createdAt": "2026-11-25T10:31:07.123Z", // when this record was written, operator clock (§2.4)
   "signature": "<sig>",                 // §3.5
   "v": 2,                               // hash version, absent on version 1 records
   "mandateSeq": 3,                      // v2: position among this mandate's records, from 1
@@ -68,7 +68,7 @@ The payment intent as the agent signed it:
 | `protocol` | the protocol the intent came in on: `mcp`, `ap2`, `tap` or `acp` |
 | `mcc` | optional four-digit merchant category code |
 | `nonce` | `^[A-Za-z0-9_-]{16,64}$`, unique per agent |
-| `createdAt` | must be within five minutes of the gate's clock |
+| `createdAt` | must be within five minutes of the gate's clock. The agent's time on the intent, not the record's `createdAt` (§2.4) |
 | `agentSignature` | §3.6 |
 
 ### 2.2 Gate state
@@ -92,12 +92,14 @@ The decision record is unchanged. It shows what the gate recorded when it evalua
 
 This format does not define a maximum interval between an `allow` and `statusAtSubmission.readAt`, and the verifiers do not check one.
 
+`createdAt` on a record is the time that record was written, on the recorder's clock. That is the operator clock: the same clock as `receivedAt` when `receivedAtClock` is `"operator"` (a missing key means the same) and the same clock as `statusAtSubmission.readAt`. It is not the issuer's clock, and it is not the agent's `intent.createdAt` (§2.1). On a revocation, `receivedAt` is at or before that record's `createdAt`. An execution's `createdAt` is when the execution record was written, after the rail call, so it is normally at or after `readAt`. The verifiers do not compare an execution's `createdAt` with `readAt`.
+
 On a `revocation` record:
 
 | Field | Rule |
 |---|---|
 | `requestedBy` | Non-empty string, at most 512 characters, no character below U+0020. The party that requested the revocation. A DID in the same form as `principalId` or `agentId`, when that party has one. |
-| `receivedAt` | When the operator received the revocation. Not `createdAt`: `createdAt` is when this record was written. ISO 8601 with an offset, `YYYY-MM-DDTHH:MM:SS` with an optional fraction of one to three digits, and `Z` or `±HH:MM`. When both this and `createdAt` are in that form, `receivedAt` is at or before `createdAt`. |
+| `receivedAt` | When the operator received the revocation. Not `createdAt`: `createdAt` is when this record was written, on the same operator clock. ISO 8601 with an offset, `YYYY-MM-DDTHH:MM:SS` with an optional fraction of one to three digits, and `Z` or `±HH:MM`. When both this and `createdAt` are in that form, `receivedAt` is at or before `createdAt`. |
 | `receivedAtClock` | Whose clock `receivedAt` uses. The only value in v1 is `"operator"`: the clock of the operator that records the Nachweis and has to enforce the revocation (the recorder). Writers set it. A missing key means `"operator"`. Any other value is not well-formed. |
 | `revocationSeq` | Integer from 1 to 2⁵³−1 inclusive, not a boolean. The operator's sequence number for this revocation on this `mandateId`. Two revocation records in one export with the same `mandateId` and the same `revocationSeq` are not well-formed. The numbers need not be contiguous: an export is a slice. |
 
@@ -105,7 +107,7 @@ On an `execution` record, `statusAtSubmission` is an object, or it is absent. It
 
 | Field | Rule |
 |---|---|
-| `readAt` | When that read happened, on the operator's clock. The same time form as `receivedAt`. This is the same clock as a revocation's `receivedAt` when `receivedAtClock` is `operator`. |
+| `readAt` | When that read happened, on the operator's clock. The same time form as `receivedAt`. This is the same clock as a revocation's `receivedAt` when `receivedAtClock` is `operator`, and the same clock as the record's `createdAt`. |
 | `revocationSeq` | Integer from 0 to 2⁵³−1 inclusive, not a boolean. The sequence of the last revocation applied for this `mandateId` at that read. `0` means none. |
 
 Both keys are required when the object is present. Further keys are hashed with the object; this specification gives meaning only to `readAt` and `revocationSeq`.
@@ -201,21 +203,39 @@ On a `revocation` record that carries any of `requestedBy`, `receivedAt`, `recei
 - `OK` when every one of those keys that is present follows §2.4.
 - `FAIL (...)` when one does not. The first failure in that order is the one reported: `requestedBy`, then `receivedAt` (including `receivedAt` after `createdAt`, and a `createdAt` that is not in the §2.4 time form), then `receivedAtClock`, then `revocationSeq`, then a duplicate `revocationSeq` for the same `mandateId` in this export.
 
-On an `execution` record that carries `statusAtSubmission`, the result is `revocationRead`. The object is `FAIL (...)` when it is not an object, when `readAt` or `revocationSeq` is missing, or when either value breaks §2.4. Otherwise the ordering below decides `OK` or `LAG`.
+On an `execution` record that carries `statusAtSubmission`, the result is `revocationRead`. The object is `FAIL (...)` when it is not an object, when `readAt` or `revocationSeq` is missing, or when either value breaks §2.4. Otherwise the ordering below decides `OK`, `LAG` or `NOT_COMPARED`.
 
 A `FAIL` here is a failed check. `ok` is false and `verdict` is `not_verified`. Hash and signature are reported on their own: a record can show `hash=OK` and `signature=OK` together with `revocation=FAIL` or `revocationRead=FAIL`.
 
-Ordering uses an execution whose `statusAtSubmission` is well-formed, and revocation records in the same export that are themselves `revocation=OK`, carry both `receivedAt` and `revocationSeq`, use the operator clock (the key absent or `"operator"`), and have the same string `mandateId`. If any such revocation has `receivedAt` strictly before `statusAtSubmission.readAt` and `revocationSeq` strictly greater than `statusAtSubmission.revocationSeq`, then:
+Ordering uses an execution whose `statusAtSubmission` is well-formed, and revocation records in the same export that are themselves `revocation=OK`, carry both `receivedAt` and `revocationSeq`, use the operator clock (the key absent or `"operator"`), and have the same string `mandateId`. Such a revocation qualifies when its `revocationSeq` is strictly greater than `statusAtSubmission.revocationSeq` and its `receivedAt` is before `statusAtSubmission.readAt`, or the two are the same instant. When `receivedAt` is strictly earlier:
 
 ```text
 revocationRead = LAG (revocation <id> seq <n> receivedAt <t> is before readAt <t> and above revocationSeq <seen>)
 ```
 
-`<id>`, `<n>` and `<t>` are taken from the qualifying revocation with the smallest `revocationSeq`, then the lexicographically smaller string `id` (`?` when `id` is not a string). Otherwise `revocationRead` is `OK`.
+When the instants are equal, `revocationSeq` decides the order. A greater sequence means the read does not include that revocation:
+
+```text
+revocationRead = LAG (revocation <id> seq <n> receivedAt <t> equals readAt <t> and is above revocationSeq <seen>)
+```
+
+`<id>`, `<n>` and the `receivedAt` `<t>` are taken from the qualifying revocation with the smallest `revocationSeq`, then the lexicographically smaller string `id` (`?` when `id` is not a string). The `readAt` `<t>` and `<seen>` are the execution's. A sequence less than or equal to the sequence the read recorded is not `LAG`, including when the instants are equal.
+
+If no revocation qualifies, and the export contains a revocation record with the same string `mandateId` that omits `receivedAt` or omits `revocationSeq`, the read was not ordered against that revocation:
+
+```text
+revocationRead = NOT_COMPARED (revocation <id> omits <fields>)
+```
+
+`<fields>` is `receivedAt`, `revocationSeq`, or `receivedAt and revocationSeq`: the absent keys on the incomparable revocation with the lexicographically smallest string `id` (`?` when `id` is not a string). A revocation that carries both keys but is `revocation=FAIL` does not by itself make the execution `NOT_COMPARED`. `LAG` wins when any comparable revocation qualifies, including when another same-mandate revocation omits a field.
+
+Otherwise `revocationRead` is `OK`. `OK` means every same-mandate revocation that carries both fields and is `revocation=OK` was ordered against the read, and none qualified. An execution whose export contains no revocation record is still `OK` when `statusAtSubmission` is well-formed. A revocation of a different `mandateId`, including a parent mandate, is not compared, and it is not `NOT_COMPARED`.
+
+`NOT_COMPARED` is not `OK`. It is not `NOT_CHECKED`: `NOT_CHECKED` is only the receipt resolver's drift layer when that layer is switched off (§8.4). `NOT_COMPARED` is not a failed integrity check. When every hash, signature, link and well-formedness check passed, `ok` stays true, `revocationReadsLagging` does not count it, and the text verdict does not add a clause for it. The record line shows `revocationRead=NOT_COMPARED`.
 
 `LAG` is not a failed integrity check. When every hash, signature, link and well-formedness check passed, `ok` stays true. The text verdict is `VERIFIED (N revocation read lags a revocation received earlier)`, with `read`/`lags` when N is 1 and `reads`/`lag` otherwise. When the export is also a session slice (§3.3), that clause is added after the session-chain clause, in the same parentheses. The JSON report has `revocationReadsLagging`, including `0`. The text line shows `revocationRead=LAG`, in the same way a session export shows `link=GAP`.
 
-`LAG` means those recorded values say the revocation was received, on the operator clock, before this status read, and the sequence recorded at submission does not include it. It does not mean the signature failed. It does not mean the rail accepted or rejected the instruction, that the operator's clock is right, or that the revocation was effective. A revocation of a different `mandateId`, including a parent mandate, is not compared. A revocation without `receivedAt` or without `revocationSeq` is not compared. Equal timestamps are not `LAG`. A revocation received after the read is not `LAG`. No maximum interval between the decision and the read is defined or checked.
+`LAG` means those recorded values say the revocation was received, on the operator clock, before this status read or at the same instant with a higher sequence, and the sequence recorded at submission does not include it. It does not mean the signature failed. It does not mean the rail accepted or rejected the instruction, that the operator's clock is right, or that the revocation was effective. A revocation of a different `mandateId`, including a parent mandate, is not compared. A revocation without `receivedAt` or without `revocationSeq` is `NOT_COMPARED` on a same-mandate execution, not `OK` and not `LAG`. A revocation received after the read is not `LAG`. Equal timestamps are `LAG` only when the revocation's sequence is above the sequence the read recorded. The verifiers do not compare an execution's `createdAt` with `readAt`. No maximum interval between the decision and the read is defined or checked.
 
 Times are compared as instants. An offset is applied; the strings are not compared as text. A date that is not a real civil day (for example month 13, or 29 February in a year that is not a leap year) is not a §2.4 time.
 
@@ -311,7 +331,9 @@ A missing or null top-level export proof is `exportProof: "ABSENT"` and the expo
 
 A global link reported as `GAP` is not a failure. When every hash, signature and mandate link passes and the only non-passing global links are these gaps, `ok` stays true and `verdict` is `verified_session`, with `globalLinksNotCheckable` set to how many. The text verdict is `VERIFIED (session chain; N global links not checkable in this export)`. That proves the records and the mandate chain in the file. It does not prove that no other records exist on the global chain. A contiguous slice has no `GAP`: `verdict` is `verified` and the text is `VERIFIED`. Exit code `0` covers both. `not_verified` (exit `1`) is unchanged for a real link break, a broken mandate link, or any hash or signature failure.
 
-`revocationRead` reported as `LAG` is not a failure either (§3.8). The records are intact. The recorded `receivedAt` is before the execution's `statusAtSubmission.readAt`, and the revocation's sequence is above the sequence that read recorded. `ok` stays true, `revocationReadsLagging` counts those execution records, and the text verdict gains `N revocation read lags a revocation received earlier` (see §3.8 for the session-chain combination and the singular). Exit code `0` still covers it. A malformed §2.4 field is `FAIL` and is `not_verified`. `LAG` does not prove that the rail could still have stopped the payment, or that it could not.
+`revocationRead` reported as `LAG` is not a failure either (§3.8). The records are intact. The recorded `receivedAt` is before the execution's `statusAtSubmission.readAt`, or the two are the same instant and the revocation's sequence is above the sequence that read recorded. When the instants are equal, `revocationSeq` decides. `ok` stays true, `revocationReadsLagging` counts those execution records, and the text verdict gains `N revocation read lags a revocation received earlier` (see §3.8 for the session-chain combination and the singular). Exit code `0` still covers it. A malformed §2.4 field is `FAIL` and is `not_verified`. `LAG` does not prove that the rail could still have stopped the payment, or that it could not.
+
+`revocationRead` reported as `NOT_COMPARED` is not a failure, and it is not `OK`. A revocation of the same mandate omitted `receivedAt` or `revocationSeq`, so the read was not ordered against it. `ok` stays true. It is not counted in `revocationReadsLagging`, and the text verdict does not add a clause for it. `NOT_COMPARED` is not `NOT_CHECKED`: `NOT_CHECKED` is the receipt resolver's drift layer (§8.4). The verifiers do not compare an execution's `createdAt` with `readAt`. In v1 a revocation of a parent mandate is not compared with a child execution, so it does not make that execution `LAG` or `NOT_COMPARED`.
 
 They do not:
 
@@ -324,6 +346,8 @@ Our core verifier checks the credential proof, re-runs the gate on every recorde
 A synthetic vector of a recorded parent-revocation cascade is in [`fixtures/synthetic-parent-revocation.json`](../fixtures/synthetic-parent-revocation.json): an otherwise-valid, unexpired child payment is `allow`, then a `revocation` record is written for its parent, then the same child is `deny` with `MANDATE_REVOKED`. As above, the verifiers in this repository check that those records are intact and signed; they do not re-run the gate or check status lists.
 
 [`fixtures/synthetic-revocation-gap.json`](../fixtures/synthetic-revocation-gap.json) is a throwaway-key vector of a revocation that arrives after `allow` and before execution. The revocation's `receivedAt` is before the execution's `statusAtSubmission.readAt`, and the execution records `revocationSeq` 0. Both verifiers report `revocationRead=LAG` with `ok` true. That is the recorded ordering in §3.8. It is not a status-list check and it is not a decision about the payment.
+
+[`fixtures/synthetic-revocation-equal-seq.json`](../fixtures/synthetic-revocation-equal-seq.json) is the same shape with `receivedAt` and `readAt` at the same instant and `revocationSeq` 1 above the execution's `0`. Both verifiers report `revocationRead=LAG` (`equals readAt`). [`fixtures/synthetic-revocation-not-compared.json`](../fixtures/synthetic-revocation-not-compared.json) keeps `requestedBy` and omits `receivedAt` and `revocationSeq`. Both verifiers report `revocationRead=NOT_COMPARED` with `ok` true.
 
 ## 8. Resolving a `receipt_id` (VAR/1, `profile: "nachweis/v1"`)
 
