@@ -8,6 +8,7 @@
 //   fixtures/synthetic-revocation-gap.json      revocation received between allow and execution
 //   fixtures/synthetic-revocation-equal-seq.json  receivedAt equals readAt; revocationSeq decides LAG
 //   fixtures/synthetic-revocation-not-compared.json  revocation omits receivedAt and revocationSeq
+//   fixtures/synthetic-revocation-reflected.json revocation received before submission, reflected in the read
 // None of this is production data: it is signed with throwaway keys made here.
 // Real data lives in nachweis-demo-*.json and root-*.json.
 // Pass --only=parent-revocation to rewrite just that fixture (do not regenerate the others by accident).
@@ -53,6 +54,10 @@ if (onlyArg === "revocation-equal-seq") {
 }
 if (onlyArg === "revocation-not-compared") {
   writeRevocationNotCompared();
+  process.exit(0);
+}
+if (onlyArg === "revocation-reflected") {
+  writeRevocationReflected();
   process.exit(0);
 }
 
@@ -473,6 +478,150 @@ function writeRevocationGap(): void {
     JSON.stringify({ ...body, proof: { type: "Ed25519Canonical", verificationMethod: server.did, signature: signJcs(body, server.privateKey) } }, null, 2) + "\n",
   );
   console.log("wrote revocation-gap vector", server.did);
+}
+
+// Revocation received after allow and before submission, and the submission's
+// status read does reflect it: statusAtSubmission records revocationSeq 1 and
+// railRef is null — the instruction was not submitted. Verifiers report
+// revocationRead=OK (§3.8).
+function writeRevocationReflected(): void {
+  const server = newKey();
+  const agent = newKey();
+  const mandateId = "M2";
+  const principal = "did:web:example.org";
+  const payee = { type: "domain", value: "example.org" };
+  const unsigned = {
+    mandateId,
+    agentId: agent.did,
+    amount: "9.00",
+    currency: "EUR",
+    payee,
+    purpose: "software",
+    reference: {},
+    rail: "mollie",
+    protocol: "ap2",
+    nonce: "reflected-allow-nonce-01",
+    createdAt: "2026-04-01T10:00:00.000Z",
+  };
+  const intent = { ...unsigned, agentSignature: signJcs(unsigned, agent.privateKey) };
+  const gateState = {
+    now: "2026-04-01T10:00:00.000Z",
+    spentThisPeriod: "0.00",
+    seenInvoiceHashes: [] as string[],
+    seenNonces: [] as string[],
+    revocationBit: false,
+    credentialProofValid: true,
+    stepUpApproved: false,
+  };
+  const common = {
+    mandateId,
+    agentId: agent.did,
+    principalId: principal,
+    rail: "mollie",
+    amount: "9.00",
+    currency: "EUR",
+    payee,
+    stepUp: null,
+    v: 2,
+    agentName: "reflected-agent",
+  };
+
+  const records: any[] = [];
+  let prev = GENESIS;
+
+  const allow: any = {
+    ...common,
+    id: "M2-ALLOW",
+    kind: "pay",
+    refId: null,
+    decision: "allow",
+    reasons: ["OK"],
+    gateState,
+    intent,
+    intentHash: intentHash(intent),
+    railRef: null,
+    railStatus: null,
+    prevHash: prev,
+    createdAt: "2026-04-01T10:00:00.500Z",
+    mandateSeq: 1,
+    mandatePrevHash: GENESIS,
+  };
+  allow.hash = recordHash(allow);
+  allow.signature = signHash(allow.hash, server.privateKey);
+  prev = allow.hash;
+  records.push(allow);
+
+  const revocation: any = {
+    id: "M2-REVOKE",
+    kind: "revocation",
+    refId: null,
+    mandateId,
+    agentId: null,
+    principalId: principal,
+    intent: null,
+    intentHash: null,
+    decision: null,
+    reasons: [],
+    stepUp: null,
+    gateState: null,
+    rail: null,
+    railRef: null,
+    railStatus: null,
+    amount: null,
+    currency: null,
+    payee: null,
+    createdAt: "2026-04-01T10:00:02.500Z",
+    v: 2,
+    mandateSeq: 2,
+    mandatePrevHash: allow.hash,
+    agentName: null,
+    prevHash: prev,
+    requestedBy: principal,
+    receivedAt: "2026-04-01T10:00:02.000Z",
+    receivedAtClock: "operator",
+    revocationSeq: 1,
+  };
+  revocation.hash = recordHash(revocation);
+  revocation.signature = signHash(revocation.hash, server.privateKey);
+  prev = revocation.hash;
+  records.push(revocation);
+
+  const execution: any = {
+    ...common,
+    id: "M2-EXEC",
+    kind: "execution",
+    refId: allow.id,
+    decision: null,
+    reasons: [],
+    gateState: null,
+    intent,
+    intentHash: intentHash(intent),
+    railRef: null,
+    railStatus: null,
+    prevHash: prev,
+    createdAt: "2026-04-01T10:00:04.500Z",
+    mandateSeq: 3,
+    mandatePrevHash: revocation.hash,
+    statusAtSubmission: { readAt: "2026-04-01T10:00:04.000Z", revocationSeq: 1 },
+  };
+  execution.hash = recordHash(execution);
+  execution.signature = signHash(execution.hash, server.privateKey);
+  records.push(execution);
+
+  const note = "SYNTHETIC test data signed with a throwaway key. Not issued by Prokura. An allow is followed by a revocation whose receivedAt (operator clock) is after the decision and before submission. The execution record's statusAtSubmission read does reflect the revocation (revocationSeq 1), and the instruction was not submitted to the rail (railRef is null). The offline verifiers check integrity and signatures, and when these fields are present that they are well-formed. This ordering is revocationRead=OK. The verifiers do not re-run the gate, check status lists, or decide whether the rail could still have stopped the payment (docs/nachweis-format.md §3.8 and §7). The offline verifiers check integrity and signatures. They do not re-run the gate, so VERIFIED means the record is consistent and signed, not that the decision was right.";
+  const body = {
+    format: "nachweis/v1",
+    note,
+    exportedAt: "2026-04-01T10:00:06.000Z",
+    subject: "M2-EXEC",
+    records,
+    server: server.did,
+  };
+  writeFileSync(
+    "../../fixtures/synthetic-revocation-reflected.json",
+    JSON.stringify({ ...body, proof: { type: "Ed25519Canonical", verificationMethod: server.did, signature: signJcs(body, server.privateKey) } }, null, 2) + "\n",
+  );
+  console.log("wrote revocation-reflected vector", server.did);
 }
 
 writeParentRevocation();

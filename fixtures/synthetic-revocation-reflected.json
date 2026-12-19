@@ -1,0 +1,154 @@
+{
+  "format": "nachweis/v1",
+  "note": "SYNTHETIC test data signed with a throwaway key. Not issued by Prokura. An allow is followed by a revocation whose receivedAt (operator clock) is after the decision and before submission. The execution record's statusAtSubmission read does reflect the revocation (revocationSeq 1), and the instruction was not submitted to the rail (railRef is null). The offline verifiers check integrity and signatures, and when these fields are present that they are well-formed. This ordering is revocationRead=OK. The verifiers do not re-run the gate, check status lists, or decide whether the rail could still have stopped the payment (docs/nachweis-format.md §3.8 and §7). The offline verifiers check integrity and signatures. They do not re-run the gate, so VERIFIED means the record is consistent and signed, not that the decision was right.",
+  "exportedAt": "2026-04-01T10:00:06.000Z",
+  "subject": "M2-EXEC",
+  "records": [
+    {
+      "mandateId": "M2",
+      "agentId": "did:key:z6MkqjoBr1wvcK2rquJ44NNXXywAdzDc3GGBXm7Cg64WV9AN",
+      "principalId": "did:web:example.org",
+      "rail": "mollie",
+      "amount": "9.00",
+      "currency": "EUR",
+      "payee": {
+        "type": "domain",
+        "value": "example.org"
+      },
+      "stepUp": null,
+      "v": 2,
+      "agentName": "reflected-agent",
+      "id": "M2-ALLOW",
+      "kind": "pay",
+      "refId": null,
+      "decision": "allow",
+      "reasons": [
+        "OK"
+      ],
+      "gateState": {
+        "now": "2026-04-01T10:00:00.000Z",
+        "spentThisPeriod": "0.00",
+        "seenInvoiceHashes": [],
+        "seenNonces": [],
+        "revocationBit": false,
+        "credentialProofValid": true,
+        "stepUpApproved": false
+      },
+      "intent": {
+        "mandateId": "M2",
+        "agentId": "did:key:z6MkqjoBr1wvcK2rquJ44NNXXywAdzDc3GGBXm7Cg64WV9AN",
+        "amount": "9.00",
+        "currency": "EUR",
+        "payee": {
+          "type": "domain",
+          "value": "example.org"
+        },
+        "purpose": "software",
+        "reference": {},
+        "rail": "mollie",
+        "protocol": "ap2",
+        "nonce": "reflected-allow-nonce-01",
+        "createdAt": "2026-04-01T10:00:00.000Z",
+        "agentSignature": "zkitHukmQND2Iw-hC5xYxQmZ3dMc4GfWpAMQOvSUFruVObnQN-FnzZYUKu8wlUHx__nOnUeHv8xpv000h_TCAw=="
+      },
+      "intentHash": "sha256:15700fa581414f5d83f5e64433ce85bc7075143de61750a8bacfcaa15a3013ec",
+      "railRef": null,
+      "railStatus": null,
+      "prevHash": "0000000000000000000000000000000000000000000000000000000000000000",
+      "createdAt": "2026-04-01T10:00:00.500Z",
+      "mandateSeq": 1,
+      "mandatePrevHash": "0000000000000000000000000000000000000000000000000000000000000000",
+      "hash": "8236342a9709ceae91fc921394b284e395f684cb2f9851db5ab39a2bf1b86c3e",
+      "signature": "MfTPZ2Azs5YGTxAWCpk1u-Fh-GRkSaWwqwoZFeARmNX0gUOZgZF83gN4FizSGM8z8tUASHVTigYLWRHM722KCw=="
+    },
+    {
+      "id": "M2-REVOKE",
+      "kind": "revocation",
+      "refId": null,
+      "mandateId": "M2",
+      "agentId": null,
+      "principalId": "did:web:example.org",
+      "intent": null,
+      "intentHash": null,
+      "decision": null,
+      "reasons": [],
+      "stepUp": null,
+      "gateState": null,
+      "rail": null,
+      "railRef": null,
+      "railStatus": null,
+      "amount": null,
+      "currency": null,
+      "payee": null,
+      "createdAt": "2026-04-01T10:00:02.500Z",
+      "v": 2,
+      "mandateSeq": 2,
+      "mandatePrevHash": "8236342a9709ceae91fc921394b284e395f684cb2f9851db5ab39a2bf1b86c3e",
+      "agentName": null,
+      "prevHash": "8236342a9709ceae91fc921394b284e395f684cb2f9851db5ab39a2bf1b86c3e",
+      "requestedBy": "did:web:example.org",
+      "receivedAt": "2026-04-01T10:00:02.000Z",
+      "receivedAtClock": "operator",
+      "revocationSeq": 1,
+      "hash": "22fb1718492536d3fddc14ba74fd1550ba929c587423a37f1f0455678cd609c9",
+      "signature": "WpC20lOEKeEnJUOw_5V3mmXgth9EH6tpGsrF_59KSR1h9R8dun_F_uK50vBQjhfN_DeQGFzEwo9monx6enMbDg=="
+    },
+    {
+      "mandateId": "M2",
+      "agentId": "did:key:z6MkqjoBr1wvcK2rquJ44NNXXywAdzDc3GGBXm7Cg64WV9AN",
+      "principalId": "did:web:example.org",
+      "rail": "mollie",
+      "amount": "9.00",
+      "currency": "EUR",
+      "payee": {
+        "type": "domain",
+        "value": "example.org"
+      },
+      "stepUp": null,
+      "v": 2,
+      "agentName": "reflected-agent",
+      "id": "M2-EXEC",
+      "kind": "execution",
+      "refId": "M2-ALLOW",
+      "decision": null,
+      "reasons": [],
+      "gateState": null,
+      "intent": {
+        "mandateId": "M2",
+        "agentId": "did:key:z6MkqjoBr1wvcK2rquJ44NNXXywAdzDc3GGBXm7Cg64WV9AN",
+        "amount": "9.00",
+        "currency": "EUR",
+        "payee": {
+          "type": "domain",
+          "value": "example.org"
+        },
+        "purpose": "software",
+        "reference": {},
+        "rail": "mollie",
+        "protocol": "ap2",
+        "nonce": "reflected-allow-nonce-01",
+        "createdAt": "2026-04-01T10:00:00.000Z",
+        "agentSignature": "zkitHukmQND2Iw-hC5xYxQmZ3dMc4GfWpAMQOvSUFruVObnQN-FnzZYUKu8wlUHx__nOnUeHv8xpv000h_TCAw=="
+      },
+      "intentHash": "sha256:15700fa581414f5d83f5e64433ce85bc7075143de61750a8bacfcaa15a3013ec",
+      "railRef": null,
+      "railStatus": null,
+      "prevHash": "22fb1718492536d3fddc14ba74fd1550ba929c587423a37f1f0455678cd609c9",
+      "createdAt": "2026-04-01T10:00:04.500Z",
+      "mandateSeq": 3,
+      "mandatePrevHash": "22fb1718492536d3fddc14ba74fd1550ba929c587423a37f1f0455678cd609c9",
+      "statusAtSubmission": {
+        "readAt": "2026-04-01T10:00:04.000Z",
+        "revocationSeq": 1
+      },
+      "hash": "fee39efdd46f538afd9c9cd813673d36e7e9084f91fb71e606ac275869ec5935",
+      "signature": "0C5u_qBOfyvToR5mUxfSGMLDdeYuCZTEUxJSEqxBWwHdKkZ28c1gtcpWsTnETd4mQ4tX2WDHJ2Uyy5If9cYeCg=="
+    }
+  ],
+  "server": "did:key:z6MkvBUhGiQunJu1Ee8UYrLJM2NDzqB3e11TBFPY3Rp5gDog",
+  "proof": {
+    "type": "Ed25519Canonical",
+    "verificationMethod": "did:key:z6MkvBUhGiQunJu1Ee8UYrLJM2NDzqB3e11TBFPY3Rp5gDog",
+    "signature": "31DEFJ-3wYRaRUmNPQEFYUMt8iEpxPk2GFuN_gbT7NfV3x9cvXWL821RXQGRjo3VjBjBn3JK0nS_WYrdQXboDA=="
+  }
+}
