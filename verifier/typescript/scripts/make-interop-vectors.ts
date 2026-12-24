@@ -413,9 +413,113 @@ function writeOssf66() {
   const mutatedPayeePath = join(dir, "refusal-mutated-payee.json");
   writeJson(mutatedPayeePath, mutatedPayee);
 
+  // Canonicalisation: amounts are decimal strings (format §1, §2.1). "150.0"
+  // and "150.00" are different strings. RFC 8785 hashes the string as stored
+  // and does not rewrite fraction digits. Hash is recomputed so the replay is
+  // not rejected only as a stale hash.
+  const mutatedAmountFormat = JSON.parse(JSON.stringify(original));
+  mutatedAmountFormat.records[0].intent.amount = "150.0";
+  mutatedAmountFormat.records[0].amount = "150.0";
+  mutatedAmountFormat.records[0].hash = recordHash(mutatedAmountFormat.records[0]);
+  const mutatedAmountFormatPath = join(dir, "refusal-mutated-amount-format.json");
+  writeJson(mutatedAmountFormatPath, mutatedAmountFormat);
+
+  // NFC baseline: same deny, payee display name "Café" in NFC (U+00E9). RFC 8785
+  // serializes code points as stored and does not apply NFC or NFD. The ASCII
+  // original cannot show that difference, so this signed refusal is the pair
+  // for the NFD replay.
+  const nfcPayee = { type: "domain", value: "shop.example", name: "Caf\u00e9" };
+  const nfcUnsigned = {
+    mandateId,
+    agentId: agent.did,
+    amount: "150.00",
+    currency: "USD",
+    payee: nfcPayee,
+    purpose: "goods",
+    reference: { description: "interop signed refusal: amount exceeds mandate cap" },
+    rail: "mollie",
+    protocol: "ap2",
+    nonce: "ossf66-refusal-nfc-nonce01",
+    createdAt: "2026-12-21T20:00:00.000Z",
+  };
+  const nfcIntent = signedIntent(nfcUnsigned, agent);
+  const nfcRecord: any = {
+    id: "01INTEROPOSSF66DENYNFC001",
+    prevHash: GENESIS,
+    kind: "pay",
+    refId: null,
+    mandateId,
+    agentId: agent.did,
+    principalId: principal,
+    intent: nfcIntent,
+    intentHash: intentHash(nfcIntent),
+    decision: "deny",
+    reasons: ["CAP_PER_TX_EXCEEDED"],
+    stepUp: null,
+    gateState: gateState("2026-12-21T20:00:00.100Z"),
+    rail: "mollie",
+    railRef: null,
+    railStatus: null,
+    amount: "150.00",
+    currency: "USD",
+    payee: nfcPayee,
+    createdAt: "2026-12-21T20:00:00.200Z",
+    v: 2,
+    mandateSeq: 1,
+    mandatePrevHash: GENESIS,
+    agentName: "interop-ossf66-agent",
+  };
+  finishRecord(nfcRecord, server);
+  const nfcBody = {
+    format: "nachweis/v1",
+    note: "SYNTHETIC interop test data signed with a throwaway key. Not issued by Prokura. TEST KEY labels: ossf-66-signed-refusal-replay/server and /agent. Signed deny: 150.00 USD exceeds capPerTx 120.00 USD (CAP_PER_TX_EXCEEDED). Payee display name is NFC Cafe with U+00E9. RFC 8785 hashes the name as stored and does not apply NFC or NFD (docs/nachweis-format.md §1, §3.4, §3.6).",
+    exportedAt: "2026-12-21T20:00:01.000Z",
+    subject: nfcRecord.id,
+    records: [nfcRecord],
+    credential: credential({
+      mandateId, agentDid: agent.did, principal, currency: "USD", capPerTx: "120.00", fourEyesAbove: "120.00",
+      payee: nfcPayee, purposes: ["goods"], validFrom: "2026-12-21T19:00:00.000Z", validUntil: "2026-12-21T21:00:00.000Z",
+    }),
+    server: server.did,
+  };
+  const nfcOriginal = signExport(nfcBody, server);
+  const nfcOriginalPath = join(dir, "refusal-original-nfc-payee.json");
+  writeJson(nfcOriginalPath, nfcOriginal);
+
+  // NFD replay of the NFC refusal: payee display name rewritten to Cafe plus
+  // combining acute (U+0065 U+0301). Amount, currency and payee domain stay.
+  const nfdPayee = { type: "domain", value: "shop.example", name: "Cafe\u0301" };
+  const mutatedPayeeNfd = JSON.parse(JSON.stringify(nfcOriginal));
+  mutatedPayeeNfd.records[0].intent.payee = nfdPayee;
+  mutatedPayeeNfd.records[0].payee = nfdPayee;
+  mutatedPayeeNfd.records[0].hash = recordHash(mutatedPayeeNfd.records[0]);
+  const mutatedPayeeNfdPath = join(dir, "refusal-mutated-payee-nfd.json");
+  writeJson(mutatedPayeeNfdPath, mutatedPayeeNfd);
+
+  // Raw-token duplicate key: intent.amount appears twice, "150.00" then
+  // "151.00". JSON.parse and json.load keep the last value. Hash is recomputed
+  // over that last-wins object so the row is not rejected only as a stale hash.
+  const lastWinsDup = JSON.parse(JSON.stringify(original));
+  lastWinsDup.records[0].intent.amount = "151.00";
+  lastWinsDup.records[0].hash = recordHash(lastWinsDup.records[0]);
+  const duplicateAmountPath = join(dir, "refusal-duplicate-amount-key.json");
+  const lastWinsText = JSON.stringify(lastWinsDup, null, 2) + "\n";
+  const lastWinsNeedle = '"amount": "151.00"';
+  if (!lastWinsText.includes(lastWinsNeedle)) {
+    throw new Error("duplicate-key fixture: last-wins amount token missing");
+  }
+  writeFileSync(
+    duplicateAmountPath,
+    lastWinsText.replace(lastWinsNeedle, '"amount": "150.00",\n        "amount": "151.00"'),
+  );
+
   writeVerify(originalPath, join(dir, "verify-original.json"), server.did);
   writeVerify(mutatedPath, join(dir, "verify-mutated-amount.json"), server.did);
   writeVerify(mutatedPayeePath, join(dir, "verify-mutated-payee.json"), server.did);
+  writeVerify(mutatedAmountFormatPath, join(dir, "verify-mutated-amount-format.json"), server.did);
+  writeVerify(nfcOriginalPath, join(dir, "verify-original-nfc-payee.json"), server.did);
+  writeVerify(mutatedPayeeNfdPath, join(dir, "verify-mutated-payee-nfd.json"), server.did);
+  writeVerify(duplicateAmountPath, join(dir, "verify-duplicate-amount-key.json"), server.did);
   console.log("wrote OpenSSF #66 vectors", server.did);
 }
 

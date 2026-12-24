@@ -1,6 +1,6 @@
 # OpenSSF AI/ML Security WG #66: signed-refusal replay
 
-Negative vectors for the signed-refusal replay discussion on [OpenSSF AI/ML Security WG issue #66](https://github.com/ossf/ai-ml-security/issues/66): a refusal issued against one payment must not verify when the same signatures are presented against a different request. The mutated-amount case follows [`@eshaanjain26`'s first replay note](https://github.com/ossf/ai-ml-security/issues/66#issuecomment-7923255787). The same-amount / different-payee case follows [the field-level binding note](https://github.com/ossf/ai-ml-security/issues/66#issuecomment-7980057631): a refusal that binds amount and mandate but not payee would still verify against a payment to someone else.
+Negative vectors for the signed-refusal replay discussion on [OpenSSF AI/ML Security WG issue #66](https://github.com/ossf/ai-ml-security/issues/66): a refusal issued against one payment must not verify when the same signatures are presented against a different request. The mutated-amount case follows [`@eshaanjain26`'s first replay note](https://github.com/ossf/ai-ml-security/issues/66#issuecomment-7923255787). The same-amount / different-payee case follows [the field-level binding note](https://github.com/ossf/ai-ml-security/issues/66#issuecomment-7980057631): a refusal that binds amount and mandate but not payee would still verify against a payment to someone else. The amount-format, NFC/NFD payee, and duplicate-key rows follow [the canonicalisation note](https://github.com/ossf/ai-ml-security/issues/66#issuecomment-8003751576) and [the raw-token note](https://github.com/ossf/ai-ml-security/issues/66#issuecomment-8018170839).
 
 All keys are throwaway test keys (`TEST KEY` in the bundle `note`). They are not Prokura production keys.
 
@@ -14,6 +14,14 @@ All keys are throwaway test keys (`TEST KEY` in the bundle `note`). They are not
 | [`verify-mutated-amount.json`](verify-mutated-amount.json) | Matching failing report: `intentHash` is `FAIL`, record `signature` is `FAIL`, `agentSignature` is `FAIL`, `exportProof` is `FAIL`, `ok` is false. |
 | [`refusal-mutated-payee.json`](refusal-mutated-payee.json) | Same signatures and original `intentHash` as `refusal-original.json`. `intent.amount`, record `amount`, `intent.currency` and record `currency` stay `"150.00"` USD. Only the payee is rewritten after signing: `intent.payee` and record `payee` change from `shop.example` / `Example Shop` to `other-shop.example` / `Other Shop`. The record `hash` is recomputed over the mutated fields; the original record signature and export proof are left in place. |
 | [`verify-mutated-payee.json`](verify-mutated-payee.json) | Matching failing report: `intentHash` is `FAIL`, record `signature` is `FAIL`, `agentSignature` is `FAIL`, `exportProof` is `FAIL`, `ok` is false. |
+| [`refusal-mutated-amount-format.json`](refusal-mutated-amount-format.json) | Same signatures and original `intentHash` as `refusal-original.json`. `intent.amount` and record `amount` are rewritten from `"150.00"` to `"150.0"`. Payee and currency stay as signed. The record `hash` is recomputed over the mutated fields; the original record signature and export proof are left in place. |
+| [`verify-mutated-amount-format.json`](verify-mutated-amount-format.json) | Matching failing report: `intentHash` is `FAIL`, record `signature` is `FAIL`, `agentSignature` is `FAIL`, `exportProof` is `FAIL`, `ok` is false. |
+| [`refusal-original-nfc-payee.json`](refusal-original-nfc-payee.json) | Signed `nachweis/v1` `deny` with the same amount, currency and payee domain as `refusal-original.json`. The payee display name is NFC `Café` (U+00E9). |
+| [`verify-original-nfc-payee.json`](verify-original-nfc-payee.json) | TypeScript `prokura-verify --json` report for the NFC payee refusal. `ok` is true. |
+| [`refusal-mutated-payee-nfd.json`](refusal-mutated-payee-nfd.json) | Same signatures and original `intentHash` as `refusal-original-nfc-payee.json`. Amount, currency and payee domain stay as signed. Only the payee display name is rewritten from NFC `Café` (U+00E9) to NFD (`e` plus combining acute U+0301). The record `hash` is recomputed over the mutated fields; the original record signature and export proof are left in place. |
+| [`verify-mutated-payee-nfd.json`](verify-mutated-payee-nfd.json) | Matching failing report: `intentHash` is `FAIL`, record `signature` is `FAIL`, `agentSignature` is `FAIL`, `exportProof` is `FAIL`, `ok` is false. |
+| [`refusal-duplicate-amount-key.json`](refusal-duplicate-amount-key.json) | Same signatures and original `intentHash` as `refusal-original.json`. The raw JSON writes `intent.amount` twice: `"150.00"` then `"151.00"`. Record `amount` stays `"150.00"`. The record `hash` is recomputed over the last-wins object (`intent.amount` `"151.00"`); the original record signature and export proof are left in place. |
+| [`verify-duplicate-amount-key.json`](verify-duplicate-amount-key.json) | Matching failing report after last-wins parse: `intentHash` is `FAIL`, record `signature` is `FAIL`, `agentSignature` is `FAIL`, `exportProof` is `FAIL`, `ok` is false. |
 
 Verify offline, pinning the throwaway server key named in the bundle:
 
@@ -23,11 +31,19 @@ cd verifier/typescript && npm install
 npm run verify -- ../../fixtures/interop/ossf-66-signed-refusal-replay/refusal-original.json --server-key "$(python3 -c 'import json; print(json.load(open("../../fixtures/interop/ossf-66-signed-refusal-replay/refusal-original.json"))["server"])')" --json
 npm run verify -- ../../fixtures/interop/ossf-66-signed-refusal-replay/refusal-mutated-amount.json --server-key "$(python3 -c 'import json; print(json.load(open("../../fixtures/interop/ossf-66-signed-refusal-replay/refusal-mutated-amount.json"))["server"])')" --json
 npm run verify -- ../../fixtures/interop/ossf-66-signed-refusal-replay/refusal-mutated-payee.json --server-key "$(python3 -c 'import json; print(json.load(open("../../fixtures/interop/ossf-66-signed-refusal-replay/refusal-mutated-payee.json"))["server"])')" --json
+npm run verify -- ../../fixtures/interop/ossf-66-signed-refusal-replay/refusal-mutated-amount-format.json --server-key "$(python3 -c 'import json; print(json.load(open("../../fixtures/interop/ossf-66-signed-refusal-replay/refusal-mutated-amount-format.json"))["server"])')" --json
+npm run verify -- ../../fixtures/interop/ossf-66-signed-refusal-replay/refusal-original-nfc-payee.json --server-key "$(python3 -c 'import json; print(json.load(open("../../fixtures/interop/ossf-66-signed-refusal-replay/refusal-original-nfc-payee.json"))["server"])')" --json
+npm run verify -- ../../fixtures/interop/ossf-66-signed-refusal-replay/refusal-mutated-payee-nfd.json --server-key "$(python3 -c 'import json; print(json.load(open("../../fixtures/interop/ossf-66-signed-refusal-replay/refusal-mutated-payee-nfd.json"))["server"])')" --json
+npm run verify -- ../../fixtures/interop/ossf-66-signed-refusal-replay/refusal-duplicate-amount-key.json --server-key "$(python3 -c 'import json; print(json.load(open("../../fixtures/interop/ossf-66-signed-refusal-replay/refusal-duplicate-amount-key.json"))["server"])')" --json
 
 # Python
 prokura-verify fixtures/interop/ossf-66-signed-refusal-replay/refusal-original.json --server-key "$(python3 -c 'import json; print(json.load(open("fixtures/interop/ossf-66-signed-refusal-replay/refusal-original.json"))["server"])')" --json
 prokura-verify fixtures/interop/ossf-66-signed-refusal-replay/refusal-mutated-amount.json --server-key "$(python3 -c 'import json; print(json.load(open("fixtures/interop/ossf-66-signed-refusal-replay/refusal-mutated-amount.json"))["server"])')" --json
 prokura-verify fixtures/interop/ossf-66-signed-refusal-replay/refusal-mutated-payee.json --server-key "$(python3 -c 'import json; print(json.load(open("fixtures/interop/ossf-66-signed-refusal-replay/refusal-mutated-payee.json"))["server"])')" --json
+prokura-verify fixtures/interop/ossf-66-signed-refusal-replay/refusal-mutated-amount-format.json --server-key "$(python3 -c 'import json; print(json.load(open("fixtures/interop/ossf-66-signed-refusal-replay/refusal-mutated-amount-format.json"))["server"])')" --json
+prokura-verify fixtures/interop/ossf-66-signed-refusal-replay/refusal-original-nfc-payee.json --server-key "$(python3 -c 'import json; print(json.load(open("fixtures/interop/ossf-66-signed-refusal-replay/refusal-original-nfc-payee.json"))["server"])')" --json
+prokura-verify fixtures/interop/ossf-66-signed-refusal-replay/refusal-mutated-payee-nfd.json --server-key "$(python3 -c 'import json; print(json.load(open("fixtures/interop/ossf-66-signed-refusal-replay/refusal-mutated-payee-nfd.json"))["server"])')" --json
+prokura-verify fixtures/interop/ossf-66-signed-refusal-replay/refusal-duplicate-amount-key.json --server-key "$(python3 -c 'import json; print(json.load(open("fixtures/interop/ossf-66-signed-refusal-replay/refusal-duplicate-amount-key.json"))["server"])')" --json
 ```
 
 From inside this directory the same commands apply:
@@ -36,14 +52,24 @@ From inside this directory the same commands apply:
 prokura-verify refusal-original.json --server-key "$(python3 -c 'import json; print(json.load(open("refusal-original.json"))["server"])')" --json
 prokura-verify refusal-mutated-amount.json --server-key "$(python3 -c 'import json; print(json.load(open("refusal-mutated-amount.json"))["server"])')" --json
 prokura-verify refusal-mutated-payee.json --server-key "$(python3 -c 'import json; print(json.load(open("refusal-mutated-payee.json"))["server"])')" --json
+prokura-verify refusal-mutated-amount-format.json --server-key "$(python3 -c 'import json; print(json.load(open("refusal-mutated-amount-format.json"))["server"])')" --json
+prokura-verify refusal-original-nfc-payee.json --server-key "$(python3 -c 'import json; print(json.load(open("refusal-original-nfc-payee.json"))["server"])')" --json
+prokura-verify refusal-mutated-payee-nfd.json --server-key "$(python3 -c 'import json; print(json.load(open("refusal-mutated-payee-nfd.json"))["server"])')" --json
+prokura-verify refusal-duplicate-amount-key.json --server-key "$(python3 -c 'import json; print(json.load(open("refusal-duplicate-amount-key.json"))["server"])')" --json
 ```
 
-The original refusal exits 0 with `ok: true` / `verdict: "verified"`. Both mutated files exit 1 with `ok: false` / `verdict: "not_verified"`.
+The original refusal and the NFC payee refusal exit 0 with `ok: true` / `verdict: "verified"`. The mutated-amount, mutated-payee, amount-format, NFD payee, and duplicate-key files exit 1 with `ok: false` / `verdict: "not_verified"`.
 
 ## What this shows
 
 In `nachweis/v1` a `deny` is an evidence record like any other decision. The refused request is inside the signed intent. Presenting that signed refusal against a different amount fails `intentHash` (the stored digest is of the original 150.00 intent) and the record signature (the signature is over the original hash, not the rewritten one).
 
 The same-amount / different-payee vector keeps `"150.00"` USD and rewrites only the payee. `intentHash` is SHA-256 over the RFC 8785 canonical JSON of the whole signed intent, including payee and currency ([format §2.1, §3.4](../../docs/nachweis-format.md)). `agentSignature` covers the same object with `agentSignature` removed. A verifier that hashed only the amount would still accept `refusal-mutated-payee.json`; both `prokura-verify` engines reject it.
+
+Amount format is a string rule, not a JSON number rule. Amounts are decimal strings with exactly two fraction digits ([format §1, §2.1](../../docs/nachweis-format.md)). RFC 8785 hashes `"150.0"` and `"150.00"` as different strings and does not rewrite fraction digits. The offline verifiers do not apply the two-fraction-digit pattern as a separate check. `refusal-mutated-amount-format.json` fails because the stored strings changed, so `intentHash`, `agentSignature`, the record signature and `exportProof` fail.
+
+RFC 8785 does not apply NFC or NFD before hashing. Code points are serialized as stored. `refusal-original-nfc-payee.json` signs the display name `Café` as U+00E9. `refusal-mutated-payee-nfd.json` rewrites that name to `e` plus combining acute U+0301. The two strings are equal after NFC normalisation and unequal as stored code points, so the NFD file fails `intentHash`, `agentSignature`, the record signature and `exportProof`. Payee `value` stays `shop.example`.
+
+The duplicate-key file is raw JSON with `intent.amount` written twice. The TypeScript CLI uses `JSON.parse` and the Python CLI uses `json.load`. Both keep the last value, `"151.00"`. [Format §7](../../docs/nachweis-format.md#7-what-the-offline-verifiers-in-this-repository-check) does not list a duplicate-key check, and these verifiers do not reject a repeated key as such. After last-wins parse, the kept amount differs from the signed `"150.00"`, so the same integrity checks fail. A first-wins parser would keep `"150.00"` and then fail the recomputed record `hash`, which was taken over the last-wins object.
 
 `prokura-verify` checks integrity and signatures. It does not re-run the gate ([format §7](../../docs/nachweis-format.md#7-what-the-offline-verifiers-in-this-repository-check)). The `CAP_PER_TX_EXCEEDED` reason is the recorded gate outcome in the original vector.
