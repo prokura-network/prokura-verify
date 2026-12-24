@@ -1,6 +1,7 @@
 import hashlib
 import json
 import pathlib
+import unicodedata
 
 from prokura_verify import verify_any, verify_nachweis
 from prokura_verify.__main__ import main
@@ -174,6 +175,113 @@ def test_ossf66_mutated_payee_replay_fails(capsys):
         "ossf-66-signed-refusal-replay",
         "refusal-mutated-payee.json",
         "verify-mutated-payee.json",
+        False,
+        capsys,
+    )
+
+
+def test_ossf66_amount_format_replay_fails(capsys):
+    original = fx("ossf-66-signed-refusal-replay", "refusal-original.json")
+    d = fx("ossf-66-signed-refusal-replay", "refusal-mutated-amount-format.json")
+    assert d["records"][0]["intent"]["amount"] == "150.0"
+    assert d["records"][0]["amount"] == "150.0"
+    assert d["records"][0]["intent"]["amount"] != original["records"][0]["intent"]["amount"]
+    assert d["records"][0]["signature"] == original["records"][0]["signature"]
+    assert d["records"][0]["intent"]["agentSignature"] == original["records"][0]["intent"]["agentSignature"]
+    assert d["records"][0]["intentHash"] == original["records"][0]["intentHash"]
+    assert d["proof"]["signature"] == original["proof"]["signature"]
+    assert d["records"][0]["hash"] != original["records"][0]["hash"]
+    r = verify_nachweis(d, d["server"])
+    assert r["ok"] is False
+    assert r["records"][0]["hash"] == "OK"
+    assert r["records"][0]["intentHash"] == "FAIL"
+    assert r["records"][0]["signature"] == "FAIL"
+    assert r["records"][0]["agentSignature"] == "FAIL"
+    assert r["exportProof"] == "FAIL"
+    _assert_cli_matches(
+        "ossf-66-signed-refusal-replay",
+        "refusal-mutated-amount-format.json",
+        "verify-mutated-amount-format.json",
+        False,
+        capsys,
+    )
+
+
+def test_ossf66_nfc_payee_refusal_verifies(capsys):
+    d = fx("ossf-66-signed-refusal-replay", "refusal-original-nfc-payee.json")
+    assert d["records"][0]["decision"] == "deny"
+    assert d["records"][0]["intent"]["amount"] == "150.00"
+    assert d["records"][0]["intent"]["payee"]["value"] == "shop.example"
+    assert d["records"][0]["intent"]["payee"]["name"] == "Caf\u00e9"
+    assert d["records"][0]["payee"]["name"] == "Caf\u00e9"
+    r = verify_nachweis(d, d["server"])
+    assert r["ok"], json.dumps(r, indent=2)
+    _assert_cli_matches(
+        "ossf-66-signed-refusal-replay",
+        "refusal-original-nfc-payee.json",
+        "verify-original-nfc-payee.json",
+        True,
+        capsys,
+    )
+
+
+def test_ossf66_nfd_payee_replay_fails(capsys):
+    original = fx("ossf-66-signed-refusal-replay", "refusal-original-nfc-payee.json")
+    d = fx("ossf-66-signed-refusal-replay", "refusal-mutated-payee-nfd.json")
+    assert d["records"][0]["intent"]["amount"] == "150.00"
+    assert d["records"][0]["amount"] == "150.00"
+    assert d["records"][0]["intent"]["payee"]["value"] == "shop.example"
+    assert d["records"][0]["payee"]["value"] == "shop.example"
+    assert d["records"][0]["intent"]["payee"]["name"] == "Cafe\u0301"
+    assert d["records"][0]["payee"]["name"] == "Cafe\u0301"
+    assert d["records"][0]["intent"]["payee"]["name"] != original["records"][0]["intent"]["payee"]["name"]
+    assert unicodedata.normalize("NFC", d["records"][0]["intent"]["payee"]["name"]) == original["records"][0]["intent"]["payee"]["name"]
+    assert d["records"][0]["signature"] == original["records"][0]["signature"]
+    assert d["records"][0]["intent"]["agentSignature"] == original["records"][0]["intent"]["agentSignature"]
+    assert d["records"][0]["intentHash"] == original["records"][0]["intentHash"]
+    assert d["proof"]["signature"] == original["proof"]["signature"]
+    assert d["records"][0]["hash"] != original["records"][0]["hash"]
+    r = verify_nachweis(d, d["server"])
+    assert r["ok"] is False
+    assert r["records"][0]["hash"] == "OK"
+    assert r["records"][0]["intentHash"] == "FAIL"
+    assert r["records"][0]["signature"] == "FAIL"
+    assert r["records"][0]["agentSignature"] == "FAIL"
+    assert r["exportProof"] == "FAIL"
+    _assert_cli_matches(
+        "ossf-66-signed-refusal-replay",
+        "refusal-mutated-payee-nfd.json",
+        "verify-mutated-payee-nfd.json",
+        False,
+        capsys,
+    )
+
+
+def test_ossf66_duplicate_amount_key_fails_after_last_wins_parse(capsys):
+    original = fx("ossf-66-signed-refusal-replay", "refusal-original.json")
+    raw = text("ossf-66-signed-refusal-replay", "refusal-duplicate-amount-key.json")
+    assert '"amount": "150.00",\n        "amount": "151.00"' in raw
+    assert raw.count('"amount": "150.00"') == 2
+    assert raw.count('"amount": "151.00"') == 1
+    d = json.loads(raw)
+    assert d["records"][0]["intent"]["amount"] == "151.00"
+    assert d["records"][0]["amount"] == original["records"][0]["amount"]
+    assert d["records"][0]["signature"] == original["records"][0]["signature"]
+    assert d["records"][0]["intent"]["agentSignature"] == original["records"][0]["intent"]["agentSignature"]
+    assert d["records"][0]["intentHash"] == original["records"][0]["intentHash"]
+    assert d["proof"]["signature"] == original["proof"]["signature"]
+    assert d["records"][0]["hash"] != original["records"][0]["hash"]
+    r = verify_nachweis(d, d["server"])
+    assert r["ok"] is False
+    assert r["records"][0]["hash"] == "OK"
+    assert r["records"][0]["intentHash"] == "FAIL"
+    assert r["records"][0]["signature"] == "FAIL"
+    assert r["records"][0]["agentSignature"] == "FAIL"
+    assert r["exportProof"] == "FAIL"
+    _assert_cli_matches(
+        "ossf-66-signed-refusal-replay",
+        "refusal-duplicate-amount-key.json",
+        "verify-duplicate-amount-key.json",
         False,
         capsys,
     )

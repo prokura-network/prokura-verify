@@ -223,6 +223,114 @@ test("OpenSSF #66 same-amount different-payee replay fails intentHash and record
   );
 });
 
+test("OpenSSF #66 amount format 150.0 vs 150.00 fails intentHash and record signature", () => {
+  const original = interop("ossf-66-signed-refusal-replay", "refusal-original.json");
+  const d = interop("ossf-66-signed-refusal-replay", "refusal-mutated-amount-format.json");
+  assert.equal(d.records[0].intent.amount, "150.0");
+  assert.equal(d.records[0].amount, "150.0");
+  assert.notEqual(d.records[0].intent.amount, original.records[0].intent.amount);
+  assert.equal(d.records[0].intent.currency, original.records[0].intent.currency);
+  assert.equal(d.records[0].intent.payee.value, original.records[0].intent.payee.value);
+  assert.equal(d.records[0].signature, original.records[0].signature);
+  assert.equal(d.records[0].intent.agentSignature, original.records[0].intent.agentSignature);
+  assert.equal(d.records[0].intentHash, original.records[0].intentHash);
+  assert.equal(d.proof.signature, original.proof.signature);
+  assert.notEqual(d.records[0].hash, original.records[0].hash);
+  const r = verifyNachweis(d, { serverKey: d.server });
+  assert.equal(r.ok, false);
+  assert.equal(r.records[0].hash, "OK");
+  assert.equal(r.records[0].intentHash, "FAIL");
+  assert.equal(r.records[0].signature, "FAIL");
+  assert.equal(r.records[0].agentSignature, "FAIL");
+  assert.equal(r.exportProof, "FAIL");
+  assertCliMatchesCommitted(
+    "ossf-66-signed-refusal-replay",
+    "refusal-mutated-amount-format.json",
+    "verify-mutated-amount-format.json",
+    false,
+  );
+});
+
+test("OpenSSF #66 NFC payee refusal verifies", () => {
+  const d = interop("ossf-66-signed-refusal-replay", "refusal-original-nfc-payee.json");
+  assert.equal(d.records[0].decision, "deny");
+  assert.equal(d.records[0].intent.amount, "150.00");
+  assert.equal(d.records[0].intent.payee.value, "shop.example");
+  assert.equal(d.records[0].intent.payee.name, "Caf\u00e9");
+  assert.equal(d.records[0].payee.name, "Caf\u00e9");
+  assert.equal(d.records[0].intent.payee.name, d.records[0].intent.payee.name.normalize("NFC"));
+  const r = verifyNachweis(d, { serverKey: d.server });
+  assert.equal(r.ok, true, JSON.stringify(r, null, 2));
+  assert.equal(r.records[0].intentHash, "OK");
+  assert.equal(r.records[0].signature, "OK");
+  assertCliMatchesCommitted(
+    "ossf-66-signed-refusal-replay",
+    "refusal-original-nfc-payee.json",
+    "verify-original-nfc-payee.json",
+    true,
+  );
+});
+
+test("OpenSSF #66 NFD payee replay of the NFC refusal fails intentHash and record signature", () => {
+  const original = interop("ossf-66-signed-refusal-replay", "refusal-original-nfc-payee.json");
+  const d = interop("ossf-66-signed-refusal-replay", "refusal-mutated-payee-nfd.json");
+  assert.equal(d.records[0].intent.amount, "150.00");
+  assert.equal(d.records[0].amount, "150.00");
+  assert.equal(d.records[0].intent.payee.value, "shop.example");
+  assert.equal(d.records[0].payee.value, "shop.example");
+  assert.equal(d.records[0].intent.payee.name, "Cafe\u0301");
+  assert.equal(d.records[0].payee.name, "Cafe\u0301");
+  assert.notEqual(d.records[0].intent.payee.name, original.records[0].intent.payee.name);
+  assert.equal(d.records[0].intent.payee.name.normalize("NFC"), original.records[0].intent.payee.name);
+  assert.equal(d.records[0].signature, original.records[0].signature);
+  assert.equal(d.records[0].intent.agentSignature, original.records[0].intent.agentSignature);
+  assert.equal(d.records[0].intentHash, original.records[0].intentHash);
+  assert.equal(d.proof.signature, original.proof.signature);
+  assert.notEqual(d.records[0].hash, original.records[0].hash);
+  const r = verifyNachweis(d, { serverKey: d.server });
+  assert.equal(r.ok, false);
+  assert.equal(r.records[0].hash, "OK");
+  assert.equal(r.records[0].intentHash, "FAIL");
+  assert.equal(r.records[0].signature, "FAIL");
+  assert.equal(r.records[0].agentSignature, "FAIL");
+  assert.equal(r.exportProof, "FAIL");
+  assertCliMatchesCommitted(
+    "ossf-66-signed-refusal-replay",
+    "refusal-mutated-payee-nfd.json",
+    "verify-mutated-payee-nfd.json",
+    false,
+  );
+});
+
+test("OpenSSF #66 duplicate intent.amount keys fail after last-wins parse", () => {
+  const original = interop("ossf-66-signed-refusal-replay", "refusal-original.json");
+  const raw = interopText("ossf-66-signed-refusal-replay", "refusal-duplicate-amount-key.json");
+  assert.match(raw, /"amount": "150.00",\n        "amount": "151.00"/);
+  assert.equal((raw.match(/"amount": "150.00"/g) ?? []).length, 2);
+  assert.equal((raw.match(/"amount": "151.00"/g) ?? []).length, 1);
+  const d = JSON.parse(raw);
+  assert.equal(d.records[0].intent.amount, "151.00");
+  assert.equal(d.records[0].amount, original.records[0].amount);
+  assert.equal(d.records[0].signature, original.records[0].signature);
+  assert.equal(d.records[0].intent.agentSignature, original.records[0].intent.agentSignature);
+  assert.equal(d.records[0].intentHash, original.records[0].intentHash);
+  assert.equal(d.proof.signature, original.proof.signature);
+  assert.notEqual(d.records[0].hash, original.records[0].hash);
+  const r = verifyNachweis(d, { serverKey: d.server });
+  assert.equal(r.ok, false);
+  assert.equal(r.records[0].hash, "OK");
+  assert.equal(r.records[0].intentHash, "FAIL");
+  assert.equal(r.records[0].signature, "FAIL");
+  assert.equal(r.records[0].agentSignature, "FAIL");
+  assert.equal(r.exportProof, "FAIL");
+  assertCliMatchesCommitted(
+    "ossf-66-signed-refusal-replay",
+    "refusal-duplicate-amount-key.json",
+    "verify-duplicate-amount-key.json",
+    false,
+  );
+});
+
 test("OpenSSF #61 pair A: same-instant tie with revocationSeq is LAG, integrity holds", () => {
   const d = interop("ossf-61-revocation-tie", "bundle-revocation-tie-a.json");
   const r = verifyNachweis(d, { serverKey: d.server });
