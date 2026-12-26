@@ -1,0 +1,132 @@
+{
+  "format": "nachweis/v1",
+  "note": "SYNTHETIC interop test data signed with a throwaway key. Not issued by Prokura. TEST KEY labels: acp-340-evidence-links/server and /agent. Signed deny: 80.00 USD exceeds capPerTx 50.00 USD (CAP_PER_TX_EXCEEDED). No order is created. A refused complete checkout session carries evidence.deal_id and evidence.record_digest for this receipt.",
+  "exportedAt": "2026-12-26T11:05:01.000Z",
+  "subject": "01INTEROPACP340DENYREC001",
+  "records": [
+    {
+      "id": "01INTEROPACP340DENYREC001",
+      "prevHash": "0000000000000000000000000000000000000000000000000000000000000000",
+      "kind": "pay",
+      "refId": null,
+      "mandateId": "01INTEROPACP340DENY000001",
+      "agentId": "did:key:z6Mkp8Pn858ZRSP5qQFQzQmPPADLc7q47UZBi47VGKNVX92J",
+      "principalId": "did:web:interop.example",
+      "intent": {
+        "mandateId": "01INTEROPACP340DENY000001",
+        "agentId": "did:key:z6Mkp8Pn858ZRSP5qQFQzQmPPADLc7q47UZBi47VGKNVX92J",
+        "amount": "80.00",
+        "currency": "USD",
+        "payee": {
+          "type": "domain",
+          "value": "shop.example",
+          "name": "Example Shop"
+        },
+        "purpose": "goods",
+        "reference": {
+          "description": "ACP evidence_links interop receipt",
+          "item": "Field notebook"
+        },
+        "rail": "mollie",
+        "protocol": "acp",
+        "nonce": "acp340-deny-nonce-000001",
+        "createdAt": "2026-12-26T11:05:00.000Z",
+        "agentSignature": "QPM5E_VoatxRFiNbg6SzY1eCk4lpik8lZj0zNgngHdfzBfVZoAq8CzQZ7QWsae2_PNxvCvmFfOp7JiJc3H6rAQ=="
+      },
+      "intentHash": "sha256:d78a8dd7837114e73a1076fd7245b6a27340a56fc0a79b6ff88f332200b3c317",
+      "decision": "deny",
+      "reasons": [
+        "CAP_PER_TX_EXCEEDED"
+      ],
+      "stepUp": null,
+      "gateState": {
+        "now": "2026-12-26T11:05:00.100Z",
+        "spentThisPeriod": "0.00",
+        "seenInvoiceHashes": [],
+        "seenNonces": [],
+        "revocationBit": false,
+        "credentialProofValid": true,
+        "stepUpApproved": false
+      },
+      "rail": "mollie",
+      "railRef": null,
+      "railStatus": null,
+      "amount": "80.00",
+      "currency": "USD",
+      "payee": {
+        "type": "domain",
+        "value": "shop.example",
+        "name": "Example Shop"
+      },
+      "createdAt": "2026-12-26T11:05:00.200Z",
+      "v": 2,
+      "mandateSeq": 1,
+      "mandatePrevHash": "0000000000000000000000000000000000000000000000000000000000000000",
+      "agentName": "interop-acp340-agent",
+      "hash": "07c607bbcca90b8258ea76f226a0a0056c51dc791907339630d7eeed5ca9b1e1",
+      "signature": "2BYWwprw8WAYLqyjGZpu8mWM7I66vAkCDAeDtVeltLKPUIZBZ3VOqxQv_4THwVSTh4zzI7RvXz8EWlk6caTkDw=="
+    }
+  ],
+  "credential": {
+    "@context": [
+      "https://www.w3.org/ns/credentials/v2",
+      "https://prokura.network/ns/v1"
+    ],
+    "id": "urn:ulid:01INTEROPACP340DENY000001",
+    "type": [
+      "VerifiableCredential",
+      "AgentAuthorityCredential"
+    ],
+    "issuer": "did:web:interop.example",
+    "validFrom": "2026-12-26T10:00:00.000Z",
+    "validUntil": "2026-12-26T12:00:00.000Z",
+    "credentialSubject": {
+      "id": "did:key:z6Mkp8Pn858ZRSP5qQFQzQmPPADLc7q47UZBi47VGKNVX92J",
+      "principal": {
+        "id": "did:web:interop.example",
+        "legalName": "interop test principal"
+      },
+      "grantedBy": {
+        "name": "interop test",
+        "method": "demo-unsigned"
+      },
+      "scope": {
+        "currency": "USD",
+        "capPerTx": "50.00",
+        "capPeriod": {
+          "amount": "500.00",
+          "period": "P1D"
+        },
+        "fourEyesAbove": "50.00",
+        "payees": [
+          {
+            "type": "domain",
+            "value": "shop.example",
+            "name": "Example Shop"
+          }
+        ],
+        "rails": [
+          "mollie"
+        ],
+        "purposes": [
+          "goods"
+        ]
+      },
+      "delegation": {
+        "subDelegate": false,
+        "maxDepth": 0,
+        "parent": null
+      },
+      "evidence": {
+        "retainDays": 3650,
+        "exportFormat": "nachweis/v1"
+      }
+    }
+  },
+  "server": "did:key:z6Mkenb82ES2PxS5CARSsR7KtEcMG8vw9DRkzuYxHKX8ukNq",
+  "proof": {
+    "type": "Ed25519Canonical",
+    "verificationMethod": "did:key:z6Mkenb82ES2PxS5CARSsR7KtEcMG8vw9DRkzuYxHKX8ukNq",
+    "signature": "3O9GbbwcJtL1r87aoBrz0fPdpkxip0oMx6BKL6COWGs9VTvOeZyafmKjqragRRklJJCjtX7ZWMkOkA2ZqyrRAA=="
+  }
+}

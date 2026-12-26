@@ -1,0 +1,17 @@
+{
+  "kind": "acp-evidence-links",
+  "format": "acp-evidence-links/v1",
+  "vector": "refused-complete",
+  "ok": true,
+  "verdict": "verified",
+  "recordDigest": "OK",
+  "termsDigest": "OK",
+  "nachweis": "OK",
+  "dealId": "MATCH",
+  "link": "MATCH",
+  "settledLine": "NOT_CHECKED",
+  "order": "ABSENT",
+  "decision": "deny",
+  "charged": false,
+  "warnings": []
+}

@@ -7,6 +7,7 @@
 //   fixtures/interop/ossf-66-signed-refusal-replay/
 //   fixtures/interop/ossf-61-revocation-tie/
 //   fixtures/interop/acp-343-approved-state-binding/
+//   fixtures/interop/acp-340-evidence-links/
 //   fixtures/interop/x402-4116-signed-delivery-receipt/
 //
 // verify-*.json files are the TypeScript CLI --json reports, written after
@@ -926,9 +927,321 @@ function writeX4024116() {
   console.log("wrote x402 #4116 vectors", seller.did, buyer.did);
 }
 
+// --- 6. ACP #340 evidence_links -----------------------------------------------
+
+function writeExact(path: string, text: string) {
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, text);
+}
+
+function prettyOctets(value: unknown): string {
+  return JSON.stringify(value, null, 2) + "\n";
+}
+
+function compactOctets(pretty: string): string {
+  return JSON.stringify(JSON.parse(pretty));
+}
+
+function acp340Receipt(opts: {
+  server: { privateKey: KeyObject; did: string };
+  agent: { privateKey: KeyObject; did: string };
+  mandateId: string;
+  recordId: string;
+  amount: string;
+  capPerTx: string;
+  decision: "allow" | "deny";
+  reasons: string[];
+  nonce: string;
+  createdAt: string;
+  exportedAt: string;
+  note: string;
+}) {
+  const principal = "did:web:interop.example";
+  const payee = { type: "domain", value: "shop.example", name: "Example Shop" };
+  const unsigned = {
+    mandateId: opts.mandateId,
+    agentId: opts.agent.did,
+    amount: opts.amount,
+    currency: "USD",
+    payee,
+    purpose: "goods",
+    reference: { description: "ACP evidence_links interop receipt", item: "Field notebook" },
+    rail: "mollie",
+    protocol: "acp",
+    nonce: opts.nonce,
+    createdAt: opts.createdAt,
+  };
+  const intent = signedIntent(unsigned, opts.agent);
+  const record: any = {
+    id: opts.recordId,
+    prevHash: GENESIS,
+    kind: "pay",
+    refId: null,
+    mandateId: opts.mandateId,
+    agentId: opts.agent.did,
+    principalId: principal,
+    intent,
+    intentHash: intentHash(intent),
+    decision: opts.decision,
+    reasons: opts.reasons,
+    stepUp: null,
+    gateState: gateState(opts.createdAt.replace(".000Z", ".100Z")),
+    rail: "mollie",
+    railRef: null,
+    railStatus: null,
+    amount: opts.amount,
+    currency: "USD",
+    payee,
+    createdAt: opts.createdAt.replace(".000Z", ".200Z"),
+    v: 2,
+    mandateSeq: 1,
+    mandatePrevHash: GENESIS,
+    agentName: "interop-acp340-agent",
+  };
+  finishRecord(record, opts.server);
+  const body = {
+    format: "nachweis/v1",
+    note: opts.note,
+    exportedAt: opts.exportedAt,
+    subject: record.id,
+    records: [record],
+    credential: credential({
+      mandateId: opts.mandateId,
+      agentDid: opts.agent.did,
+      principal,
+      currency: "USD",
+      capPerTx: opts.capPerTx,
+      fourEyesAbove: opts.capPerTx,
+      payee,
+      purposes: ["goods"],
+      validFrom: "2026-12-26T10:00:00.000Z",
+      validUntil: "2026-12-26T12:00:00.000Z",
+    }),
+    server: opts.server.did,
+  };
+  return signExport(body, opts.server);
+}
+
+function writeAcp340() {
+  const dir = join(INTEROP, "acp-340-evidence-links");
+  const server = testKey("acp-340-evidence-links/server");
+  const agent = testKey("acp-340-evidence-links/agent");
+  const noteBase = "SYNTHETIC interop test data signed with a throwaway key. Not issued by Prokura. TEST KEY labels: acp-340-evidence-links/server and /agent.";
+
+  const allow = acp340Receipt({
+    server, agent,
+    mandateId: "01INTEROPACP340ALLOW00001",
+    recordId: "01INTEROPACP340ALLOWREC01",
+    amount: "24.00",
+    capPerTx: "50.00",
+    decision: "allow",
+    reasons: ["OK"],
+    nonce: "acp340-allow-nonce-0001",
+    createdAt: "2026-12-26T11:00:00.000Z",
+    exportedAt: "2026-12-26T11:00:01.000Z",
+    note: noteBase + " Gate decision allow for a 24.00 USD field notebook under a 50.00 USD cap. evidence.record_digest hashes the exact carried octets of this file, which is distinct from the nachweis/v1 record hash.",
+  });
+  const deny = acp340Receipt({
+    server, agent,
+    mandateId: "01INTEROPACP340DENY000001",
+    recordId: "01INTEROPACP340DENYREC001",
+    amount: "80.00",
+    capPerTx: "50.00",
+    decision: "deny",
+    reasons: ["CAP_PER_TX_EXCEEDED"],
+    nonce: "acp340-deny-nonce-000001",
+    createdAt: "2026-12-26T11:05:00.000Z",
+    exportedAt: "2026-12-26T11:05:01.000Z",
+    note: noteBase + " Signed deny: 80.00 USD exceeds capPerTx 50.00 USD (CAP_PER_TX_EXCEEDED). No order is created. A refused complete checkout session carries evidence.deal_id and evidence.record_digest for this receipt.",
+  });
+  const over = acp340Receipt({
+    server, agent,
+    mandateId: "01INTEROPACP340OVER000001",
+    recordId: "01INTEROPACP340OVERREC001",
+    amount: "36.00",
+    capPerTx: "50.00",
+    decision: "allow",
+    reasons: ["OK"],
+    nonce: "acp340-over-nonce-000001",
+    createdAt: "2026-12-26T11:10:00.000Z",
+    exportedAt: "2026-12-26T11:10:01.000Z",
+    note: noteBase + " Gate decision allow for 36.00 USD under a 50.00 USD cap. The checkout session approved 24.00 USD. Digests can still match while the settled amount differs from the approved terms.",
+  });
+
+  const allowPretty = prettyOctets(allow);
+  const allowCompact = compactOctets(allowPretty);
+  const denyPretty = prettyOctets(deny);
+  const overPretty = prettyOctets(over);
+  const allowPath = join(dir, "receipt-allow.json");
+  const compactPath = join(dir, "receipt-allow-compact.json");
+  const denyPath = join(dir, "receipt-deny.json");
+  const overPath = join(dir, "receipt-allow-over-amount.json");
+  writeExact(allowPath, allowPretty);
+  writeExact(compactPath, allowCompact);
+  writeExact(denyPath, denyPretty);
+  writeExact(overPath, overPretty);
+  writeVerify(allowPath, join(dir, "verify-receipt-allow.json"), server.did);
+  writeVerify(compactPath, join(dir, "verify-receipt-allow-compact.json"), server.did);
+  writeVerify(denyPath, join(dir, "verify-receipt-deny.json"), server.did);
+  writeVerify(overPath, join(dir, "verify-receipt-allow-over-amount.json"), server.did);
+
+  const approved_terms = {
+    amount: "24.00",
+    currency: "USD",
+    merchant: "shop.example",
+    item: "Field notebook",
+  };
+  const termsPretty = prettyOctets(approved_terms);
+  writeExact(join(dir, "terms-sealed.json"), termsPretty);
+  const terms_digest = sha256Prefixed(termsPretty);
+  const allow_digest = sha256Prefixed(allowPretty);
+  const compact_digest = sha256Prefixed(allowCompact);
+  const deny_digest = sha256Prefixed(denyPretty);
+  const over_digest = sha256Prefixed(overPretty);
+  if (allow_digest === compact_digest) throw new Error("pretty and compact allow receipts must hash differently");
+  if (allow.records[0].hash !== JSON.parse(allowCompact).records[0].hash) {
+    throw new Error("compact re-serialization must keep the nachweis/v1 record hash");
+  }
+
+  const allowDeal = "deal_acp340_allow_0001";
+  const denyDeal = "deal_acp340_deny_0001";
+  const overDeal = "deal_acp340_over_0001";
+
+  const allowSettled = {
+    format: "acp-evidence-links/v1",
+    note: noteBase + " Allow/settled vector: checkout session and order event carry evidence.deal_id and evidence.record_digest over the exact carried octets of receipt-allow.json. terms_digest hashes terms-sealed.json. The nachweis/v1 record hash is a different value.",
+    vector: "allow-settled",
+    server: server.did,
+    checkout_session: {
+      id: "cs_acp340_allow_0001",
+      status: "completed",
+      currency: "usd",
+      complete: { charged: true, refused: false },
+      evidence: { deal_id: allowDeal, terms_digest, record_digest: allow_digest },
+    },
+    order_event: {
+      type: "order.created",
+      id: "ord_acp340_allow_0001",
+      evidence: { deal_id: allowDeal, record_digest: allow_digest },
+    },
+    approved_terms,
+    terms_octets: termsPretty,
+    record_file: "receipt-allow.json",
+    record_octets: allowPretty,
+  };
+  const allowSettledPath = join(dir, "vector-allow-settled.json");
+  writeJson(allowSettledPath, allowSettled);
+  writeVerify(allowSettledPath, join(dir, "verify-allow-settled.json"), server.did);
+
+  const reserialized = {
+    format: "acp-evidence-links/v1",
+    note: noteBase + " Re-serialization vector: receipt-allow-compact.json is the same signed nachweis/v1 ALLOW receipt with compact JSON. The internal record hash and Ed25519 signatures stay valid. evidence.record_digest still cites the pretty-printed carried octets, so the link fails against the compact octets.",
+    vector: "reserialized-mismatch",
+    server: server.did,
+    checkout_session: {
+      id: "cs_acp340_allow_0001",
+      status: "completed",
+      currency: "usd",
+      complete: { charged: true, refused: false },
+      evidence: { deal_id: allowDeal, terms_digest, record_digest: allow_digest },
+    },
+    order_event: {
+      type: "order.created",
+      id: "ord_acp340_allow_0001",
+      evidence: { deal_id: allowDeal, record_digest: allow_digest },
+    },
+    approved_terms,
+    terms_octets: termsPretty,
+    record_file: "receipt-allow-compact.json",
+    record_octets: allowCompact,
+    cited_record_file: "receipt-allow.json",
+    cited_record_digest: allow_digest,
+    carried_record_digest: compact_digest,
+  };
+  const reserializedPath = join(dir, "vector-reserialized-mismatch.json");
+  writeJson(reserializedPath, reserialized);
+  writeVerify(reserializedPath, join(dir, "verify-reserialized-mismatch.json"), server.did);
+
+  const refused = {
+    format: "acp-evidence-links/v1",
+    note: noteBase + " Refused complete vector: no order is created. The checkout session carries evidence.deal_id and evidence.record_digest over the exact carried octets of receipt-deny.json, a signed nachweis/v1 pre-payment DENY.",
+    vector: "refused-complete",
+    server: server.did,
+    checkout_session: {
+      id: "cs_acp340_deny_0001",
+      status: "canceled",
+      currency: "usd",
+      complete: { charged: false, refused: true },
+      evidence: { deal_id: denyDeal, terms_digest, record_digest: deny_digest },
+    },
+    order_event: null,
+    approved_terms,
+    terms_octets: termsPretty,
+    record_file: "receipt-deny.json",
+    record_octets: denyPretty,
+  };
+  const refusedPath = join(dir, "vector-refused-complete.json");
+  writeJson(refusedPath, refused);
+  writeVerify(refusedPath, join(dir, "verify-refused-complete.json"), server.did);
+
+  const tamperedDigest = {
+    format: "acp-evidence-links/v1",
+    note: noteBase + " Negative vector: receipt-allow.json is carried unchanged, but evidence.record_digest is rewritten. nachweis/v1 verification of the receipt still passes. The evidence link fails.",
+    vector: "tampered-record-digest",
+    server: server.did,
+    checkout_session: {
+      id: "cs_acp340_allow_0001",
+      status: "completed",
+      currency: "usd",
+      complete: { charged: true, refused: false },
+      evidence: { deal_id: allowDeal, terms_digest, record_digest: compact_digest },
+    },
+    order_event: {
+      type: "order.created",
+      id: "ord_acp340_allow_0001",
+      evidence: { deal_id: allowDeal, record_digest: compact_digest },
+    },
+    approved_terms,
+    terms_octets: termsPretty,
+    record_file: "receipt-allow.json",
+    record_octets: allowPretty,
+  };
+  const tamperedDigestPath = join(dir, "vector-tampered-record-digest.json");
+  writeJson(tamperedDigestPath, tamperedDigest);
+  writeVerify(tamperedDigestPath, join(dir, "verify-tampered-record-digest.json"), server.did);
+
+  const amountMismatch = {
+    format: "acp-evidence-links/v1",
+    note: noteBase + " Negative vector: record_digest and terms_digest both match the carried octets, and the 36.00 USD ALLOW receipt verifies. The approved terms are 24.00 USD, so the settled line does not match.",
+    vector: "settled-amount-mismatch",
+    server: server.did,
+    checkout_session: {
+      id: "cs_acp340_over_0001",
+      status: "completed",
+      currency: "usd",
+      complete: { charged: true, refused: false },
+      evidence: { deal_id: overDeal, terms_digest, record_digest: over_digest },
+    },
+    order_event: {
+      type: "order.created",
+      id: "ord_acp340_over_0001",
+      evidence: { deal_id: overDeal, record_digest: over_digest },
+    },
+    approved_terms,
+    terms_octets: termsPretty,
+    record_file: "receipt-allow-over-amount.json",
+    record_octets: overPretty,
+  };
+  const amountMismatchPath = join(dir, "vector-settled-amount-mismatch.json");
+  writeJson(amountMismatchPath, amountMismatch);
+  writeVerify(amountMismatchPath, join(dir, "verify-settled-amount-mismatch.json"), server.did);
+  console.log("wrote ACP #340 vectors", server.did, agent.did);
+}
+
 writeAp2();
 writeAp2ReviewBinding();
 writeOssf66();
 writeOssf61();
 writeAcp343();
+writeAcp340();
 writeX4024116();

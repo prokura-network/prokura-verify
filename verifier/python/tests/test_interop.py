@@ -434,3 +434,151 @@ def test_x402_4116_tampered_body_fails(capsys):
         d["server"],
         capsys,
     )
+
+
+def _acp340_digest(name):
+    return "sha256:" + hashlib.sha256((FIX / "acp-340-evidence-links" / name).read_bytes()).hexdigest()
+
+
+def test_acp340_allow_receipt_verifies(capsys):
+    d = fx("acp-340-evidence-links", "receipt-allow.json")
+    digest = _acp340_digest("receipt-allow.json")
+    assert d["records"][0]["decision"] == "allow"
+    assert d["records"][0]["reasons"] == ["OK"]
+    assert d["records"][0]["amount"] == "24.00" and d["records"][0]["currency"] == "USD"
+    assert d["records"][0]["intent"]["protocol"] == "acp"
+    assert digest != "sha256:" + d["records"][0]["hash"]
+    r = verify_nachweis(d, d["server"])
+    assert r["ok"], json.dumps(r, indent=2)
+    assert r["exportProof"] == "OK" and r["records"][0]["signature"] == "OK"
+    _assert_cli_matches("acp-340-evidence-links", "receipt-allow.json", "verify-receipt-allow.json", True, capsys)
+
+
+def test_acp340_compact_reserialization_keeps_nachweis_hash(capsys):
+    pretty = fx("acp-340-evidence-links", "receipt-allow.json")
+    compact = fx("acp-340-evidence-links", "receipt-allow-compact.json")
+    pretty_octets = text("acp-340-evidence-links", "receipt-allow.json")
+    compact_octets = text("acp-340-evidence-links", "receipt-allow-compact.json")
+    assert pretty_octets != compact_octets
+    assert json.dumps(json.loads(pretty_octets), separators=(",", ":")) == compact_octets
+    assert compact["records"][0]["hash"] == pretty["records"][0]["hash"]
+    assert compact["records"][0]["signature"] == pretty["records"][0]["signature"]
+    assert compact["records"][0]["intent"]["agentSignature"] == pretty["records"][0]["intent"]["agentSignature"]
+    assert compact["proof"]["signature"] == pretty["proof"]["signature"]
+    assert _acp340_digest("receipt-allow.json") != _acp340_digest("receipt-allow-compact.json")
+    r = verify_nachweis(compact, compact["server"])
+    assert r["ok"], json.dumps(r, indent=2)
+    _assert_cli_matches("acp-340-evidence-links", "receipt-allow-compact.json", "verify-receipt-allow-compact.json", True, capsys)
+
+
+def test_acp340_deny_receipt_verifies(capsys):
+    d = fx("acp-340-evidence-links", "receipt-deny.json")
+    assert d["records"][0]["decision"] == "deny"
+    assert d["records"][0]["reasons"] == ["CAP_PER_TX_EXCEEDED"]
+    assert d["records"][0]["amount"] == "80.00"
+    r = verify_nachweis(d, d["server"])
+    assert r["ok"], json.dumps(r, indent=2)
+    _assert_cli_matches("acp-340-evidence-links", "receipt-deny.json", "verify-receipt-deny.json", True, capsys)
+
+
+def test_acp340_allow_settled_link_verifies(capsys):
+    d = fx("acp-340-evidence-links", "vector-allow-settled.json")
+    receipt = fx("acp-340-evidence-links", "receipt-allow.json")
+    assert d["vector"] == "allow-settled"
+    assert d["checkout_session"]["evidence"]["deal_id"] == d["order_event"]["evidence"]["deal_id"]
+    assert d["checkout_session"]["evidence"]["record_digest"] == _acp340_digest("receipt-allow.json")
+    assert d["order_event"]["evidence"]["record_digest"] == d["checkout_session"]["evidence"]["record_digest"]
+    assert d["checkout_session"]["evidence"]["terms_digest"] == _acp340_digest("terms-sealed.json")
+    assert d["record_octets"] == text("acp-340-evidence-links", "receipt-allow.json")
+    assert d["checkout_session"]["evidence"]["record_digest"] != "sha256:" + receipt["records"][0]["hash"]
+    r = verify_any(d, d["server"])
+    assert r["ok"], json.dumps(r, indent=2)
+    assert r["recordDigest"] == "OK" and r["nachweis"] == "OK" and r["link"] == "MATCH"
+    assert r["settledLine"] == "MATCH" and r["order"] == "PRESENT" and r["decision"] == "allow"
+    _assert_any_cli("acp-340-evidence-links", "vector-allow-settled.json", "verify-allow-settled.json", True, d["server"], capsys)
+
+
+def test_acp340_reserialized_receipt_fails_link(capsys):
+    d = fx("acp-340-evidence-links", "vector-reserialized-mismatch.json")
+    pretty = fx("acp-340-evidence-links", "receipt-allow.json")
+    compact = json.loads(d["record_octets"])
+    assert d["record_octets"] == text("acp-340-evidence-links", "receipt-allow-compact.json")
+    assert d["checkout_session"]["evidence"]["record_digest"] == _acp340_digest("receipt-allow.json")
+    assert d["checkout_session"]["evidence"]["record_digest"] != _acp340_digest("receipt-allow-compact.json")
+    assert compact["records"][0]["hash"] == pretty["records"][0]["hash"]
+    assert compact["records"][0]["signature"] == pretty["records"][0]["signature"]
+    nachweis = verify_nachweis(compact, d["server"])
+    assert nachweis["ok"], json.dumps(nachweis, indent=2)
+    r = verify_any(d, d["server"])
+    assert r["ok"] is False and r["recordDigest"] == "FAIL" and r["nachweis"] == "OK" and r["link"] == "MISMATCH"
+    _assert_any_cli(
+        "acp-340-evidence-links",
+        "vector-reserialized-mismatch.json",
+        "verify-reserialized-mismatch.json",
+        False,
+        d["server"],
+        capsys,
+    )
+
+
+def test_acp340_refused_complete_keeps_deny_link(capsys):
+    d = fx("acp-340-evidence-links", "vector-refused-complete.json")
+    receipt = fx("acp-340-evidence-links", "receipt-deny.json")
+    assert d["order_event"] is None
+    assert d["checkout_session"]["complete"]["charged"] is False
+    assert d["checkout_session"]["complete"]["refused"] is True
+    assert d["checkout_session"]["evidence"]["record_digest"] == _acp340_digest("receipt-deny.json")
+    assert d["record_octets"] == text("acp-340-evidence-links", "receipt-deny.json")
+    assert receipt["records"][0]["decision"] == "deny"
+    r = verify_any(d, d["server"])
+    assert r["ok"], json.dumps(r, indent=2)
+    assert r["order"] == "ABSENT" and r["decision"] == "deny" and r["charged"] is False
+    assert r["settledLine"] == "NOT_CHECKED" and r["nachweis"] == "OK"
+    _assert_any_cli("acp-340-evidence-links", "vector-refused-complete.json", "verify-refused-complete.json", True, d["server"], capsys)
+
+
+def test_acp340_tampered_record_digest_fails(capsys):
+    original = fx("acp-340-evidence-links", "vector-allow-settled.json")
+    d = fx("acp-340-evidence-links", "vector-tampered-record-digest.json")
+    assert d["record_octets"] == original["record_octets"]
+    assert d["checkout_session"]["evidence"]["record_digest"] != original["checkout_session"]["evidence"]["record_digest"]
+    assert d["checkout_session"]["evidence"]["record_digest"] == _acp340_digest("receipt-allow-compact.json")
+    r = verify_any(d, d["server"])
+    assert r["ok"] is False and r["recordDigest"] == "FAIL" and r["nachweis"] == "OK" and r["link"] == "MISMATCH"
+    _assert_any_cli(
+        "acp-340-evidence-links",
+        "vector-tampered-record-digest.json",
+        "verify-tampered-record-digest.json",
+        False,
+        d["server"],
+        capsys,
+    )
+
+
+def test_acp340_settled_amount_mismatch_fails(capsys):
+    d = fx("acp-340-evidence-links", "vector-settled-amount-mismatch.json")
+    receipt = fx("acp-340-evidence-links", "receipt-allow-over-amount.json")
+    assert d["approved_terms"]["amount"] == "24.00"
+    assert receipt["records"][0]["amount"] == "36.00" and receipt["records"][0]["decision"] == "allow"
+    assert d["checkout_session"]["evidence"]["record_digest"] == _acp340_digest("receipt-allow-over-amount.json")
+    assert d["checkout_session"]["evidence"]["terms_digest"] == _acp340_digest("terms-sealed.json")
+    nachweis = verify_nachweis(receipt, receipt["server"])
+    assert nachweis["ok"], json.dumps(nachweis, indent=2)
+    _assert_cli_matches(
+        "acp-340-evidence-links",
+        "receipt-allow-over-amount.json",
+        "verify-receipt-allow-over-amount.json",
+        True,
+        capsys,
+    )
+    r = verify_any(d, d["server"])
+    assert r["ok"] is False and r["recordDigest"] == "OK" and r["termsDigest"] == "OK"
+    assert r["nachweis"] == "OK" and r["link"] == "MATCH" and r["settledLine"] == "MISMATCH"
+    _assert_any_cli(
+        "acp-340-evidence-links",
+        "vector-settled-amount-mismatch.json",
+        "verify-settled-amount-mismatch.json",
+        False,
+        d["server"],
+        capsys,
+    )

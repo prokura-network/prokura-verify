@@ -35,6 +35,7 @@ __all__ = [
     "verify_proof",
     "verify_authorisation_evidence",
     "verify_acp_approved_state_binding",
+    "verify_acp_evidence_links",
     "verify_x402_signed_delivery_receipt",
     "verify_any",
     "RECEIPT_PROFILE",
@@ -1211,6 +1212,9 @@ def verify_any(doc: Any, server_key: PinnedKeys = None, record_hash: Optional[st
     if f == "acp-approved-state-binding/v1":
         from .interop import verify_acp_approved_state_binding
         return verify_acp_approved_state_binding(doc, server_key)
+    if f == "acp-evidence-links/v1":
+        from .interop import verify_acp_evidence_links
+        return verify_acp_evidence_links(doc, server_key)
     if f == "x402-signed-delivery-receipt/v1":
         from .interop import verify_x402_signed_delivery_receipt
         return verify_x402_signed_delivery_receipt(doc, server_key)
