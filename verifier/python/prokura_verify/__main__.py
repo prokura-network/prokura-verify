@@ -39,7 +39,7 @@ def main(argv=None) -> int:
         prog="prokura-verify",
         description="Verify a Prokura Nachweis, authorisation evidence, signed daily root, hourly checkpoint or inclusion proof offline.",
     )
-    p.add_argument("file", help="nachweis/v1, authorisation-evidence/v1, merkle-root/v1, merkle-checkpoint/v1, merkle-proof/v1, merkle-checkpoint-proof/v1, acp-approved-state-binding/v1 or x402-signed-delivery-receipt/v1 JSON")
+    p.add_argument("file", help="nachweis/v1, authorisation-evidence/v1, merkle-root/v1, merkle-checkpoint/v1, merkle-proof/v1, merkle-checkpoint-proof/v1, acp-approved-state-binding/v1, acp-evidence-links/v1 or x402-signed-delivery-receipt/v1 JSON")
     p.add_argument("--server-key", help="pin the server key (did:key:z6Mk...); after a rotation, the key ring comma-separated")
     p.add_argument("--record-hash", help="for an inclusion proof: the hash of the record in your Nachweis")
     p.add_argument("--json", action="store_true", help="print the full report as JSON")
@@ -94,6 +94,12 @@ def main(argv=None) -> int:
                   f"approvedStateHash={report['approvedStateHash']} buyerSignature={report['buyerSignature']} "
                   f"liveSessionHash={report['liveSessionHash']} binding={report['binding']} outcome={report['outcome']} "
                   f"sellerSignature={report['sellerSignature']}")
+            if "serverKey" in report:
+                print(f"server key: {report['serverKey']}")
+        elif report["kind"] == "acp-evidence-links":
+            print(f"{report['format']} vector={report['vector']} recordDigest={report['recordDigest']} "
+                  f"termsDigest={report['termsDigest']} nachweis={report['nachweis']} dealId={report['dealId']} "
+                  f"link={report['link']} settledLine={report['settledLine']} order={report['order']}")
             if "serverKey" in report:
                 print(f"server key: {report['serverKey']}")
         elif report["kind"] == "x402-signed-delivery-receipt":

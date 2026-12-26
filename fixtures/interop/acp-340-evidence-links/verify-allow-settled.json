@@ -1,0 +1,17 @@
+{
+  "kind": "acp-evidence-links",
+  "format": "acp-evidence-links/v1",
+  "vector": "allow-settled",
+  "ok": true,
+  "verdict": "verified",
+  "recordDigest": "OK",
+  "termsDigest": "OK",
+  "nachweis": "OK",
+  "dealId": "MATCH",
+  "link": "MATCH",
+  "settledLine": "MATCH",
+  "order": "PRESENT",
+  "decision": "allow",
+  "charged": true,
+  "warnings": []
+}

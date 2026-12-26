@@ -1,4 +1,4 @@
-"""Offline checks for ACP approved-state binding and x402 signed delivery receipts.
+"""Offline checks for ACP approved-state binding, ACP evidence links and x402 signed delivery receipts.
 
 These documents are synthetic interop vectors. The checks recompute RFC 8785
 canonical bytes, SHA-256 hashes, Ed25519 signatures and hash-chain links.
@@ -7,6 +7,7 @@ They do not charge, settle, or decide a checkout.
 from __future__ import annotations
 
 import hashlib
+import json
 from typing import Any, Dict, List, Optional, Set, Union
 
 from . import GENESIS, canonicalize, did_key_to_ed25519, ed25519_ok
@@ -270,3 +271,118 @@ def verify_x402_signed_delivery_receipt(doc: Any, server_key: PinnedKeys = None)
     if seller_pin:
         report["serverKey"] = seller_pin
     return report
+
+
+def _digest_octets(octets: Any) -> Optional[str]:
+    if not isinstance(octets, str):
+        return None
+    return _prefixed(_sha256_hex(octets.encode("utf-8")))
+
+
+def _parse_octets(octets: Any) -> Any:
+    if not isinstance(octets, str):
+        return None
+    try:
+        return json.loads(octets)
+    except (TypeError, ValueError):
+        return None
+
+
+def verify_acp_evidence_links(doc: Any, server_key: PinnedKeys = None) -> Dict[str, Any]:
+    """Check carried-octet record_digest, nachweis/v1, deal_id, terms_digest and settled line."""
+    from . import verify_nachweis
+
+    warnings: List[str] = []
+    doc = doc if isinstance(doc, dict) else {}
+    pinned = _pinned_set(server_key)
+    vector = doc.get("vector")
+    session = doc.get("checkout_session") if _is_obj(doc.get("checkout_session")) else {}
+    session_evidence = session.get("evidence") if _is_obj(session.get("evidence")) else {}
+    order_event = doc.get("order_event") if _is_obj(doc.get("order_event")) else None
+    order_evidence = order_event.get("evidence") if order_event and _is_obj(order_event.get("evidence")) else None
+    complete = session.get("complete") if _is_obj(session.get("complete")) else None
+
+    carried = _digest_octets(doc.get("record_octets"))
+    cited = session_evidence.get("record_digest") if isinstance(session_evidence.get("record_digest"), str) else None
+    order_digest_ok = (not order_event) or (order_evidence is not None and order_evidence.get("record_digest") == carried)
+    record_digest = "OK" if carried and cited == carried and order_digest_ok else "FAIL"
+
+    terms_digest = "ABSENT"
+    if "terms_digest" in session_evidence or "terms_octets" in doc:
+        terms_carried = _digest_octets(doc.get("terms_octets"))
+        terms_digest = "OK" if terms_carried and session_evidence.get("terms_digest") == terms_carried else "FAIL"
+
+    session_deal = session_evidence.get("deal_id")
+    deal_id = "MATCH" if isinstance(session_deal, str) and session_deal and (
+        not order_event or (order_evidence is not None and order_evidence.get("deal_id") == session_deal)
+    ) else "MISMATCH"
+
+    parsed = _parse_octets(doc.get("record_octets"))
+    nachweis_ok = False
+    if parsed is not None:
+        try:
+            nachweis_ok = bool(verify_nachweis(parsed, server_key if server_key is not None else doc.get("server")).get("ok"))
+        except (TypeError, ValueError, KeyError):
+            nachweis_ok = False
+    nachweis = "OK" if nachweis_ok else "FAIL"
+    rec = parsed.get("records")[0] if isinstance(parsed, dict) and isinstance(parsed.get("records"), list) and parsed.get("records") else None
+    decision = rec.get("decision") if isinstance(rec, dict) else None
+    order = "PRESENT" if order_event else "ABSENT"
+    if complete and isinstance(complete.get("charged"), bool):
+        charged = complete.get("charged")
+    elif order_event:
+        charged = True
+    else:
+        charged = None
+
+    settled_line = "NOT_CHECKED"
+    terms = doc.get("approved_terms") if _is_obj(doc.get("approved_terms")) else None
+    if vector != "refused-complete" and terms and isinstance(rec, dict):
+        settled_line = "MATCH" if rec.get("amount") == terms.get("amount") and rec.get("currency") == terms.get("currency") else "MISMATCH"
+
+    link = "MATCH" if record_digest == "OK" and deal_id == "MATCH" else "MISMATCH"
+    server_pin = _pin_check(doc.get("server"), pinned, "server")
+    if pinned and isinstance(doc.get("server"), str) and doc.get("server").split("#", 1)[0] not in pinned:
+        warnings.append("server key is not in the pinned set")
+
+    ok = False
+    if vector == "allow-settled":
+        ok = (
+            record_digest == "OK" and terms_digest == "OK" and nachweis == "OK"
+            and deal_id == "MATCH" and link == "MATCH" and settled_line == "MATCH"
+            and order == "PRESENT" and decision == "allow" and charged is not False
+        )
+    elif vector == "refused-complete":
+        ok = (
+            record_digest == "OK" and nachweis == "OK" and deal_id == "MATCH"
+            and link == "MATCH" and order == "ABSENT" and decision == "deny"
+            and charged is False and terms_digest in ("OK", "ABSENT")
+        )
+    elif vector in ("reserialized-mismatch", "tampered-record-digest", "settled-amount-mismatch"):
+        ok = False
+    else:
+        warnings.append(f"unknown vector {vector!r}")
+    if server_pin:
+        ok = False
+
+    report: Dict[str, Any] = {
+        "kind": "acp-evidence-links",
+        "format": doc.get("format"),
+        "vector": vector,
+        "ok": ok,
+        "verdict": "verified" if ok else "not_verified",
+        "recordDigest": record_digest,
+        "termsDigest": terms_digest,
+        "nachweis": nachweis,
+        "dealId": deal_id,
+        "link": link,
+        "settledLine": settled_line,
+        "order": order,
+        "decision": decision,
+        "charged": charged,
+        "warnings": warnings,
+    }
+    if server_pin:
+        report["serverKey"] = server_pin
+    return report
+

@@ -1,0 +1,37 @@
+{
+  "format": "acp-evidence-links/v1",
+  "note": "SYNTHETIC interop test data signed with a throwaway key. Not issued by Prokura. TEST KEY labels: acp-340-evidence-links/server and /agent. Allow/settled vector: checkout session and order event carry evidence.deal_id and evidence.record_digest over the exact carried octets of receipt-allow.json. terms_digest hashes terms-sealed.json. The nachweis/v1 record hash is a different value.",
+  "vector": "allow-settled",
+  "server": "did:key:z6Mkenb82ES2PxS5CARSsR7KtEcMG8vw9DRkzuYxHKX8ukNq",
+  "checkout_session": {
+    "id": "cs_acp340_allow_0001",
+    "status": "completed",
+    "currency": "usd",
+    "complete": {
+      "charged": true,
+      "refused": false
+    },
+    "evidence": {
+      "deal_id": "deal_acp340_allow_0001",
+      "terms_digest": "sha256:485bff61a88123957de07a27880f93f40b20a5f9fbf479621928a29072120b83",
+      "record_digest": "sha256:19605dd7323c94c3c3e3e44e5b9a840effefe2f5cd910c8fb986e7199e7549fe"
+    }
+  },
+  "order_event": {
+    "type": "order.created",
+    "id": "ord_acp340_allow_0001",
+    "evidence": {
+      "deal_id": "deal_acp340_allow_0001",
+      "record_digest": "sha256:19605dd7323c94c3c3e3e44e5b9a840effefe2f5cd910c8fb986e7199e7549fe"
+    }
+  },
+  "approved_terms": {
+    "amount": "24.00",
+    "currency": "USD",
+    "merchant": "shop.example",
+    "item": "Field notebook"
+  },
+  "terms_octets": "{\n  \"amount\": \"24.00\",\n  \"currency\": \"USD\",\n  \"merchant\": \"shop.example\",\n  \"item\": \"Field notebook\"\n}\n",
+  "record_file": "receipt-allow.json",
+  "record_octets": "{\n  \"format\": \"nachweis/v1\",\n  \"note\": \"SYNTHETIC interop test data signed with a throwaway key. Not issued by Prokura. TEST KEY labels: acp-340-evidence-links/server and /agent. Gate decision allow for a 24.00 USD field notebook under a 50.00 USD cap. evidence.record_digest hashes the exact carried octets of this file, which is distinct from the nachweis/v1 record hash.\",\n  \"exportedAt\": \"2026-12-26T11:00:01.000Z\",\n  \"subject\": \"01INTEROPACP340ALLOWREC01\",\n  \"records\": [\n    {\n      \"id\": \"01INTEROPACP340ALLOWREC01\",\n      \"prevHash\": \"0000000000000000000000000000000000000000000000000000000000000000\",\n      \"kind\": \"pay\",\n      \"refId\": null,\n      \"mandateId\": \"01INTEROPACP340ALLOW00001\",\n      \"agentId\": \"did:key:z6Mkp8Pn858ZRSP5qQFQzQmPPADLc7q47UZBi47VGKNVX92J\",\n      \"principalId\": \"did:web:interop.example\",\n      \"intent\": {\n        \"mandateId\": \"01INTEROPACP340ALLOW00001\",\n        \"agentId\": \"did:key:z6Mkp8Pn858ZRSP5qQFQzQmPPADLc7q47UZBi47VGKNVX92J\",\n        \"amount\": \"24.00\",\n        \"currency\": \"USD\",\n        \"payee\": {\n          \"type\": \"domain\",\n          \"value\": \"shop.example\",\n          \"name\": \"Example Shop\"\n        },\n        \"purpose\": \"goods\",\n        \"reference\": {\n          \"description\": \"ACP evidence_links interop receipt\",\n          \"item\": \"Field notebook\"\n        },\n        \"rail\": \"mollie\",\n        \"protocol\": \"acp\",\n        \"nonce\": \"acp340-allow-nonce-0001\",\n        \"createdAt\": \"2026-12-26T11:00:00.000Z\",\n        \"agentSignature\": \"3Ni0Sdv2NWGd--qncD4jh8pe0dbOOC9hLa0e72MvgQY6VvTmS9kTRiron9qNVfVINbWijmoFAPLq3huklnVtCw==\"\n      },\n      \"intentHash\": \"sha256:713e1bf8c682244d29192276cfeaa697971cc32c16916ff16c255217d5dbee47\",\n      \"decision\": \"allow\",\n      \"reasons\": [\n        \"OK\"\n      ],\n      \"stepUp\": null,\n      \"gateState\": {\n        \"now\": \"2026-12-26T11:00:00.100Z\",\n        \"spentThisPeriod\": \"0.00\",\n        \"seenInvoiceHashes\": [],\n        \"seenNonces\": [],\n        \"revocationBit\": false,\n        \"credentialProofValid\": true,\n        \"stepUpApproved\": false\n      },\n      \"rail\": \"mollie\",\n      \"railRef\": null,\n      \"railStatus\": null,\n      \"amount\": \"24.00\",\n      \"currency\": \"USD\",\n      \"payee\": {\n        \"type\": \"domain\",\n        \"value\": \"shop.example\",\n        \"name\": \"Example Shop\"\n      },\n      \"createdAt\": \"2026-12-26T11:00:00.200Z\",\n      \"v\": 2,\n      \"mandateSeq\": 1,\n      \"mandatePrevHash\": \"0000000000000000000000000000000000000000000000000000000000000000\",\n      \"agentName\": \"interop-acp340-agent\",\n      \"hash\": \"b32b8cca37654480060e9be8f502a91c6d7a6fc7c64c192359101e1a99af7f0f\",\n      \"signature\": \"9ds35GLGAEmRWw-HoKyDU8DhFf4HcL6d3mB3AjuOOM4k3W9I4wlEkiMuC0CPTq4DKMUP_RG_JLpmpYYxQXVNCQ==\"\n    }\n  ],\n  \"credential\": {\n    \"@context\": [\n      \"https://www.w3.org/ns/credentials/v2\",\n      \"https://prokura.network/ns/v1\"\n    ],\n    \"id\": \"urn:ulid:01INTEROPACP340ALLOW00001\",\n    \"type\": [\n      \"VerifiableCredential\",\n      \"AgentAuthorityCredential\"\n    ],\n    \"issuer\": \"did:web:interop.example\",\n    \"validFrom\": \"2026-12-26T10:00:00.000Z\",\n    \"validUntil\": \"2026-12-26T12:00:00.000Z\",\n    \"credentialSubject\": {\n      \"id\": \"did:key:z6Mkp8Pn858ZRSP5qQFQzQmPPADLc7q47UZBi47VGKNVX92J\",\n      \"principal\": {\n        \"id\": \"did:web:interop.example\",\n        \"legalName\": \"interop test principal\"\n      },\n      \"grantedBy\": {\n        \"name\": \"interop test\",\n        \"method\": \"demo-unsigned\"\n      },\n      \"scope\": {\n        \"currency\": \"USD\",\n        \"capPerTx\": \"50.00\",\n        \"capPeriod\": {\n          \"amount\": \"500.00\",\n          \"period\": \"P1D\"\n        },\n        \"fourEyesAbove\": \"50.00\",\n        \"payees\": [\n          {\n            \"type\": \"domain\",\n            \"value\": \"shop.example\",\n            \"name\": \"Example Shop\"\n          }\n        ],\n        \"rails\": [\n          \"mollie\"\n        ],\n        \"purposes\": [\n          \"goods\"\n        ]\n      },\n      \"delegation\": {\n        \"subDelegate\": false,\n        \"maxDepth\": 0,\n        \"parent\": null\n      },\n      \"evidence\": {\n        \"retainDays\": 3650,\n        \"exportFormat\": \"nachweis/v1\"\n      }\n    }\n  },\n  \"server\": \"did:key:z6Mkenb82ES2PxS5CARSsR7KtEcMG8vw9DRkzuYxHKX8ukNq\",\n  \"proof\": {\n    \"type\": \"Ed25519Canonical\",\n    \"verificationMethod\": \"did:key:z6Mkenb82ES2PxS5CARSsR7KtEcMG8vw9DRkzuYxHKX8ukNq\",\n    \"signature\": \"WPZiwI50YdpQJmYcdf3zR3sXP2oSJNo8oD7couNdGMfPdIEgv2Em82bcwC_xgRZs2Zlr19nSznBoRqN12RsVDQ==\"\n  }\n}\n"
+}

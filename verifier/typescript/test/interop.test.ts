@@ -500,3 +500,162 @@ test("x402 #4116 tampered response body is rejected", () => {
   assert.equal(r.receipts[0].responseBodyHash, "FAIL");
   assertInteropCli("x402-4116-signed-delivery-receipt", "log-tampered-body.json", "verify-tampered-body.json", false, d.server);
 });
+
+const acp340Digest = (file: string) =>
+  "sha256:" + createHash("sha256").update(readFileSync(new URL(`../../../fixtures/interop/acp-340-evidence-links/${file}`, import.meta.url))).digest("hex");
+
+test("ACP #340 signed ALLOW receipt verifies and record_digest hashes carried octets", () => {
+  const d = interop("acp-340-evidence-links", "receipt-allow.json");
+  const octets = interopText("acp-340-evidence-links", "receipt-allow.json");
+  const digest = acp340Digest("receipt-allow.json");
+  assert.equal(d.records[0].decision, "allow");
+  assert.deepEqual(d.records[0].reasons, ["OK"]);
+  assert.equal(d.records[0].amount, "24.00");
+  assert.equal(d.records[0].currency, "USD");
+  assert.equal(d.records[0].intent.protocol, "acp");
+  assert.notEqual(digest, "sha256:" + d.records[0].hash);
+  assert.equal(digest, "sha256:" + createHash("sha256").update(octets).digest("hex"));
+  const r = verifyNachweis(d, { serverKey: d.server });
+  assert.equal(r.ok, true, JSON.stringify(r, null, 2));
+  assert.equal(r.exportProof, "OK");
+  assert.equal(r.records[0].hash, "OK");
+  assert.equal(r.records[0].signature, "OK");
+  assert.equal(r.records[0].intentHash, "OK");
+  assert.equal(r.records[0].agentSignature, "OK");
+  assertCliMatchesCommitted("acp-340-evidence-links", "receipt-allow.json", "verify-receipt-allow.json", true);
+});
+
+test("ACP #340 compact re-serialization keeps nachweis/v1 hash and signatures, changes record_digest", () => {
+  const pretty = interop("acp-340-evidence-links", "receipt-allow.json");
+  const compact = interop("acp-340-evidence-links", "receipt-allow-compact.json");
+  const prettyOctets = interopText("acp-340-evidence-links", "receipt-allow.json");
+  const compactOctets = interopText("acp-340-evidence-links", "receipt-allow-compact.json");
+  assert.notEqual(prettyOctets, compactOctets);
+  assert.equal(JSON.stringify(JSON.parse(prettyOctets)), compactOctets);
+  assert.equal(compact.records[0].hash, pretty.records[0].hash);
+  assert.equal(compact.records[0].signature, pretty.records[0].signature);
+  assert.equal(compact.records[0].intent.agentSignature, pretty.records[0].intent.agentSignature);
+  assert.equal(compact.proof.signature, pretty.proof.signature);
+  assert.notEqual(acp340Digest("receipt-allow.json"), acp340Digest("receipt-allow-compact.json"));
+  const r = verifyNachweis(compact, { serverKey: compact.server });
+  assert.equal(r.ok, true, JSON.stringify(r, null, 2));
+  assert.equal(r.records[0].hash, "OK");
+  assert.equal(r.records[0].signature, "OK");
+  assertCliMatchesCommitted("acp-340-evidence-links", "receipt-allow-compact.json", "verify-receipt-allow-compact.json", true);
+});
+
+test("ACP #340 signed DENY receipt verifies", () => {
+  const d = interop("acp-340-evidence-links", "receipt-deny.json");
+  assert.equal(d.records[0].decision, "deny");
+  assert.deepEqual(d.records[0].reasons, ["CAP_PER_TX_EXCEEDED"]);
+  assert.equal(d.records[0].amount, "80.00");
+  const r = verifyNachweis(d, { serverKey: d.server });
+  assert.equal(r.ok, true, JSON.stringify(r, null, 2));
+  assert.equal(r.exportProof, "OK");
+  assertCliMatchesCommitted("acp-340-evidence-links", "receipt-deny.json", "verify-receipt-deny.json", true);
+});
+
+test("ACP #340 allow/settled evidence link verifies", () => {
+  const d = interop("acp-340-evidence-links", "vector-allow-settled.json");
+  const receipt = interop("acp-340-evidence-links", "receipt-allow.json");
+  assert.equal(d.vector, "allow-settled");
+  assert.equal(d.checkout_session.evidence.deal_id, d.order_event.evidence.deal_id);
+  assert.equal(d.checkout_session.evidence.record_digest, acp340Digest("receipt-allow.json"));
+  assert.equal(d.order_event.evidence.record_digest, d.checkout_session.evidence.record_digest);
+  assert.equal(d.checkout_session.evidence.terms_digest, acp340Digest("terms-sealed.json"));
+  assert.equal(d.record_octets, interopText("acp-340-evidence-links", "receipt-allow.json"));
+  assert.notEqual(d.checkout_session.evidence.record_digest, "sha256:" + receipt.records[0].hash);
+  assert.equal(d.approved_terms.amount, "24.00");
+  const r = verifyAny(d, { serverKey: d.server });
+  assert.equal(r.ok, true, JSON.stringify(r, null, 2));
+  assert.equal(r.recordDigest, "OK");
+  assert.equal(r.termsDigest, "OK");
+  assert.equal(r.nachweis, "OK");
+  assert.equal(r.link, "MATCH");
+  assert.equal(r.settledLine, "MATCH");
+  assert.equal(r.order, "PRESENT");
+  assert.equal(r.decision, "allow");
+  assertInteropCli("acp-340-evidence-links", "vector-allow-settled.json", "verify-allow-settled.json", true, d.server);
+  const text = runCli(interopPath("acp-340-evidence-links", "vector-allow-settled.json"), d.server);
+  assert.equal(text.status, 0, text.stderr);
+  assert.equal(text.stdout.trim().split("\n").at(-1), "VERIFIED");
+});
+
+test("ACP #340 re-serialized receipt fails the evidence link while nachweis/v1 still verifies", () => {
+  const d = interop("acp-340-evidence-links", "vector-reserialized-mismatch.json");
+  const pretty = interop("acp-340-evidence-links", "receipt-allow.json");
+  const compact = JSON.parse(d.record_octets);
+  assert.equal(d.vector, "reserialized-mismatch");
+  assert.equal(d.record_octets, interopText("acp-340-evidence-links", "receipt-allow-compact.json"));
+  assert.equal(d.checkout_session.evidence.record_digest, acp340Digest("receipt-allow.json"));
+  assert.notEqual(d.checkout_session.evidence.record_digest, acp340Digest("receipt-allow-compact.json"));
+  assert.equal(compact.records[0].hash, pretty.records[0].hash);
+  assert.equal(compact.records[0].signature, pretty.records[0].signature);
+  const nachweis = verifyNachweis(compact, { serverKey: d.server });
+  assert.equal(nachweis.ok, true, JSON.stringify(nachweis, null, 2));
+  const r = verifyAny(d, { serverKey: d.server });
+  assert.equal(r.ok, false);
+  assert.equal(r.recordDigest, "FAIL");
+  assert.equal(r.nachweis, "OK");
+  assert.equal(r.link, "MISMATCH");
+  assertInteropCli("acp-340-evidence-links", "vector-reserialized-mismatch.json", "verify-reserialized-mismatch.json", false, d.server);
+});
+
+test("ACP #340 refused complete keeps deal_id and record_digest on a signed DENY with no order", () => {
+  const d = interop("acp-340-evidence-links", "vector-refused-complete.json");
+  const receipt = interop("acp-340-evidence-links", "receipt-deny.json");
+  assert.equal(d.vector, "refused-complete");
+  assert.equal(d.order_event, null);
+  assert.equal(d.checkout_session.complete.charged, false);
+  assert.equal(d.checkout_session.complete.refused, true);
+  assert.equal(typeof d.checkout_session.evidence.deal_id, "string");
+  assert.equal(d.checkout_session.evidence.record_digest, acp340Digest("receipt-deny.json"));
+  assert.equal(d.record_octets, interopText("acp-340-evidence-links", "receipt-deny.json"));
+  assert.equal(receipt.records[0].decision, "deny");
+  const r = verifyAny(d, { serverKey: d.server });
+  assert.equal(r.ok, true, JSON.stringify(r, null, 2));
+  assert.equal(r.recordDigest, "OK");
+  assert.equal(r.nachweis, "OK");
+  assert.equal(r.order, "ABSENT");
+  assert.equal(r.decision, "deny");
+  assert.equal(r.charged, false);
+  assert.equal(r.settledLine, "NOT_CHECKED");
+  assertInteropCli("acp-340-evidence-links", "vector-refused-complete.json", "verify-refused-complete.json", true, d.server);
+});
+
+test("ACP #340 tampered record_digest fails the evidence link", () => {
+  const original = interop("acp-340-evidence-links", "vector-allow-settled.json");
+  const d = interop("acp-340-evidence-links", "vector-tampered-record-digest.json");
+  assert.equal(d.vector, "tampered-record-digest");
+  assert.equal(d.record_octets, original.record_octets);
+  assert.notEqual(d.checkout_session.evidence.record_digest, original.checkout_session.evidence.record_digest);
+  assert.equal(d.checkout_session.evidence.record_digest, acp340Digest("receipt-allow-compact.json"));
+  const r = verifyAny(d, { serverKey: d.server });
+  assert.equal(r.ok, false);
+  assert.equal(r.recordDigest, "FAIL");
+  assert.equal(r.nachweis, "OK");
+  assert.equal(r.link, "MISMATCH");
+  assertInteropCli("acp-340-evidence-links", "vector-tampered-record-digest.json", "verify-tampered-record-digest.json", false, d.server);
+});
+
+test("ACP #340 settled amount mismatch against approved terms is rejected", () => {
+  const d = interop("acp-340-evidence-links", "vector-settled-amount-mismatch.json");
+  const receipt = interop("acp-340-evidence-links", "receipt-allow-over-amount.json");
+  assert.equal(d.vector, "settled-amount-mismatch");
+  assert.equal(d.approved_terms.amount, "24.00");
+  assert.equal(receipt.records[0].amount, "36.00");
+  assert.equal(receipt.records[0].decision, "allow");
+  assert.equal(d.checkout_session.evidence.record_digest, acp340Digest("receipt-allow-over-amount.json"));
+  assert.equal(d.checkout_session.evidence.terms_digest, acp340Digest("terms-sealed.json"));
+  const nachweis = verifyNachweis(receipt, { serverKey: receipt.server });
+  assert.equal(nachweis.ok, true, JSON.stringify(nachweis, null, 2));
+  assertCliMatchesCommitted("acp-340-evidence-links", "receipt-allow-over-amount.json", "verify-receipt-allow-over-amount.json", true);
+  const r = verifyAny(d, { serverKey: d.server });
+  assert.equal(r.ok, false);
+  assert.equal(r.recordDigest, "OK");
+  assert.equal(r.termsDigest, "OK");
+  assert.equal(r.nachweis, "OK");
+  assert.equal(r.link, "MATCH");
+  assert.equal(r.settledLine, "MISMATCH");
+  assertInteropCli("acp-340-evidence-links", "vector-settled-amount-mismatch.json", "verify-settled-amount-mismatch.json", false, d.server);
+});

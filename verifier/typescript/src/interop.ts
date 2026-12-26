@@ -1,13 +1,13 @@
 /**
  * Offline checks for the cross-WG interop fixtures that are not nachweis/v1:
- * ACP approved-state binding and x402 signed delivery receipts.
+ * ACP approved-state binding, ACP evidence links, and x402 signed delivery receipts.
  *
  * These documents are synthetic test vectors. The checks recompute RFC 8785
  * canonical bytes, SHA-256 hashes, Ed25519 signatures and hash-chain links.
  * They do not charge, settle, or decide a checkout.
  */
 import { createHash } from "node:crypto";
-import { canonicalize, didKeyToEd25519, ed25519Ok, GENESIS, type PinnedKeys } from "./index.js";
+import { canonicalize, didKeyToEd25519, ed25519Ok, GENESIS, verifyNachweis, type PinnedKeys } from "./index.js";
 
 const sha256Hex = (data: string | Uint8Array) => createHash("sha256").update(data).digest("hex");
 const prefixed = (hex: string) => "sha256:" + hex;
@@ -286,5 +286,135 @@ export function verifyX402SignedDeliveryReceipt(doc: any, opts: { serverKey?: Pi
     warnings,
   };
   if (sellerPin) report.serverKey = sellerPin;
+  return report;
+}
+
+export type AcpEvidenceLinksReport = {
+  kind: "acp-evidence-links";
+  format: unknown;
+  vector: unknown;
+  ok: boolean;
+  verdict: "verified" | "not_verified";
+  recordDigest: string;
+  termsDigest: string;
+  nachweis: string;
+  dealId: string;
+  link: string;
+  settledLine: string;
+  order: string;
+  decision: unknown;
+  charged: boolean | null;
+  warnings: string[];
+  serverKey?: string;
+};
+
+function digestOctets(octets: unknown): string | null {
+  if (typeof octets !== "string") return null;
+  return prefixed(sha256Hex(octets));
+}
+
+function parseOctets(octets: unknown): any | null {
+  if (typeof octets !== "string") return null;
+  try { return JSON.parse(octets); } catch { return null; }
+}
+
+/**
+ * Check an ACP evidence_links fixture: SHA-256 over the exact carried receipt
+ * octets, nachweis/v1 verification of those same octets, deal_id consistency,
+ * optional terms_digest, and the settled amount against the approved terms.
+ */
+export function verifyAcpEvidenceLinks(doc: any, opts: { serverKey?: PinnedKeys } = {}): AcpEvidenceLinksReport {
+  const warnings: string[] = [];
+  const pinned = pinnedSet(opts.serverKey);
+  const vector = doc?.vector ?? null;
+  const session = isObj(doc?.checkout_session) ? doc.checkout_session : {};
+  const sessionEvidence = isObj(session.evidence) ? session.evidence : {};
+  const orderEvent = isObj(doc?.order_event) ? doc.order_event : null;
+  const orderEvidence = orderEvent && isObj(orderEvent.evidence) ? orderEvent.evidence : null;
+  const complete = isObj(session.complete) ? session.complete : null;
+
+  const carriedDigest = digestOctets(doc?.record_octets);
+  const cited = typeof sessionEvidence.record_digest === "string" ? sessionEvidence.record_digest : null;
+  const orderDigestOk = !orderEvent || (orderEvidence && orderEvidence.record_digest === carriedDigest);
+  const recordDigest = !!carriedDigest && cited === carriedDigest && orderDigestOk ? "OK" : "FAIL";
+
+  let termsDigest = "ABSENT";
+  if (sessionEvidence.terms_digest !== undefined || doc?.terms_octets !== undefined) {
+    const termsCarried = digestOctets(doc?.terms_octets);
+    termsDigest = termsCarried && sessionEvidence.terms_digest === termsCarried ? "OK" : "FAIL";
+  }
+
+  const sessionDeal = sessionEvidence.deal_id;
+  const dealId = typeof sessionDeal === "string" && sessionDeal.length > 0
+    && (!orderEvent || orderEvidence?.deal_id === sessionDeal)
+    ? "MATCH" : "MISMATCH";
+
+  const parsed = parseOctets(doc?.record_octets);
+  let nachweisOk = false;
+  if (parsed) {
+    try {
+      nachweisOk = verifyNachweis(parsed, { serverKey: opts.serverKey ?? doc?.server }).ok;
+    } catch {
+      nachweisOk = false;
+    }
+  }
+  const nachweis = nachweisOk ? "OK" : "FAIL";
+  const rec = Array.isArray(parsed?.records) ? parsed.records[0] : null;
+  const decision = rec?.decision ?? null;
+  const order = orderEvent ? "PRESENT" : "ABSENT";
+  const charged = complete && typeof complete.charged === "boolean"
+    ? complete.charged
+    : (orderEvent ? true : null);
+
+  let settledLine = "NOT_CHECKED";
+  const terms = isObj(doc?.approved_terms) ? doc.approved_terms : null;
+  if (vector !== "refused-complete" && terms && rec) {
+    settledLine = rec.amount === terms.amount && rec.currency === terms.currency ? "MATCH" : "MISMATCH";
+  }
+
+  const link = recordDigest === "OK" && dealId === "MATCH" ? "MATCH" : "MISMATCH";
+  const serverPin = pinCheck(doc?.server, pinned, "server");
+  if (pinned && typeof doc?.server === "string" && !pinned.has(doc.server.split("#")[0])) {
+    warnings.push("server key is not in the pinned set");
+  }
+
+  let ok = false;
+  if (vector === "allow-settled") {
+    ok = recordDigest === "OK" && termsDigest === "OK" && nachweis === "OK"
+      && dealId === "MATCH" && link === "MATCH" && settledLine === "MATCH"
+      && order === "PRESENT" && decision === "allow" && charged !== false;
+  } else if (vector === "refused-complete") {
+    ok = recordDigest === "OK" && nachweis === "OK" && dealId === "MATCH"
+      && link === "MATCH" && order === "ABSENT" && decision === "deny"
+      && charged === false && (termsDigest === "OK" || termsDigest === "ABSENT");
+  } else if (
+    vector === "reserialized-mismatch"
+    || vector === "tampered-record-digest"
+    || vector === "settled-amount-mismatch"
+  ) {
+    ok = false;
+  } else {
+    warnings.push(`unknown vector ${JSON.stringify(vector)}`);
+  }
+  if (serverPin) ok = false;
+
+  const report: AcpEvidenceLinksReport = {
+    kind: "acp-evidence-links",
+    format: doc?.format ?? null,
+    vector,
+    ok,
+    verdict: ok ? "verified" : "not_verified",
+    recordDigest,
+    termsDigest,
+    nachweis,
+    dealId,
+    link,
+    settledLine,
+    order,
+    decision,
+    charged,
+    warnings,
+  };
+  if (serverPin) report.serverKey = serverPin;
   return report;
 }

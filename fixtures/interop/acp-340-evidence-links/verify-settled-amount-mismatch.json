@@ -1,0 +1,17 @@
+{
+  "kind": "acp-evidence-links",
+  "format": "acp-evidence-links/v1",
+  "vector": "settled-amount-mismatch",
+  "ok": false,
+  "verdict": "not_verified",
+  "recordDigest": "OK",
+  "termsDigest": "OK",
+  "nachweis": "OK",
+  "dealId": "MATCH",
+  "link": "MATCH",
+  "settledLine": "MISMATCH",
+  "order": "PRESENT",
+  "decision": "allow",
+  "charged": true,
+  "warnings": []
+}
