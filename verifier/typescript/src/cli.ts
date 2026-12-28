@@ -68,6 +68,9 @@ else {
     }
     console.log(`chain: ${report.chain}`);
     if (report.serverKey) console.log(`server key: ${report.serverKey}`);
+  } else if (report.kind === "agentkit-1748-baseguard402-preflight-binding") {
+    console.log(`${report.format} vector=${report.vector} nachweis=${report.nachweis} baseguardSignature=${report.baseguardSignature} payloadDigest=${report.payloadDigest} requirementDigest=${report.requirementDigest} mandateId=${report.mandateId} intentHash=${report.intentHash} composedDecision=${report.composedDecision}`);
+    if (report.serverKey) console.log(`server key: ${report.serverKey}`);
   } else console.log(`${report.format ?? "root"} ${report.id ?? report.date} treeSize=${report.treeSize} signature=${report.signature}`);
   console.log(verdictLine(report));
 }

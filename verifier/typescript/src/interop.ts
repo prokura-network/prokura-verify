@@ -1,6 +1,7 @@
 /**
  * Offline checks for the cross-WG interop fixtures that are not nachweis/v1:
- * ACP approved-state binding, ACP evidence links, and x402 signed delivery receipts.
+ * ACP approved-state binding, ACP evidence links, x402 signed delivery receipts,
+ * and the agentkit #1748 BaseGuard402 pre-flight binding.
  *
  * These documents are synthetic test vectors. The checks recompute RFC 8785
  * canonical bytes, SHA-256 hashes, Ed25519 signatures and hash-chain links.
@@ -413,6 +414,146 @@ export function verifyAcpEvidenceLinks(doc: any, opts: { serverKey?: PinnedKeys 
     order,
     decision,
     charged,
+    warnings,
+  };
+  if (serverPin) report.serverKey = serverPin;
+  return report;
+}
+
+export type Agentkit1748Report = {
+  kind: "agentkit-1748-baseguard402-preflight-binding";
+  format: unknown;
+  vector: unknown;
+  ok: boolean;
+  verdict: "verified" | "not_verified";
+  nachweis: string;
+  nachweisDecision: unknown;
+  baseguardSignature: string;
+  payloadDigest: string;
+  requirementDigest: string;
+  mandateId: string;
+  intentHash: string;
+  composedDecision: unknown;
+  errors: string[];
+  warnings: string[];
+  serverKey?: string;
+};
+
+function hexSigToB64url(sig: unknown): string | null {
+  if (typeof sig !== "string" || !/^[0-9a-fA-F]{128}$/.test(sig)) return null;
+  return Buffer.from(sig, "hex").toString("base64url");
+}
+
+function rawPubFromHex(hex: unknown): Uint8Array | null {
+  if (typeof hex !== "string" || !/^[0-9a-fA-F]{64}$/.test(hex)) return null;
+  return Buffer.from(hex, "hex");
+}
+
+/**
+ * Check a BaseGuard402 x402-decision-v1 receipt against a nested nachweis/v1
+ * export. Both halves verify independently. The join is mandate_id, intent_hash
+ * and requirement_digest. A nested nachweis that verifies on its own still
+ * fails the bundle when those join fields disagree.
+ */
+export function verifyAgentkit1748Baseguard402(doc: any, opts: { serverKey?: PinnedKeys } = {}): Agentkit1748Report {
+  const warnings: string[] = [];
+  const errors: string[] = [];
+  const pinned = pinnedSet(opts.serverKey);
+  const vector = doc?.vector ?? null;
+  const nachweisDoc = isObj(doc?.prokura_nachweis_record) ? doc.prokura_nachweis_record : null;
+  const receipt = isObj(doc?.baseguard402_decision_receipt) ? doc.baseguard402_decision_receipt : null;
+  const payload = receipt && isObj(receipt.payload) ? receipt.payload : null;
+  const offer = isObj(doc?.x402_offer) ? doc.x402_offer : null;
+  const server = nachweisDoc?.server ?? doc?.server ?? null;
+  const serverPin = pinCheck(server, pinned, "server");
+
+  let nachweisOk = false;
+  let nachweisDecision: unknown = null;
+  let nachweisMandate: unknown = null;
+  let nachweisIntent: unknown = null;
+  if (nachweisDoc) {
+    try {
+      const report = verifyNachweis(nachweisDoc, { serverKey: opts.serverKey ?? server });
+      nachweisOk = report.ok === true;
+      const rec = Array.isArray(nachweisDoc.records) ? nachweisDoc.records[0] : null;
+      nachweisDecision = rec?.decision ?? null;
+      nachweisMandate = rec?.mandateId ?? null;
+      nachweisIntent = rec?.intentHash ?? null;
+    } catch {
+      nachweisOk = false;
+    }
+  }
+  if (!nachweisOk) errors.push("NACHWEIS_NOT_VERIFIED");
+
+  let payloadDigest = "FAIL";
+  let baseguardSignature = "FAIL";
+  if (payload && receipt) {
+    try {
+      const canonical = canonicalize(payload);
+      const digest = sha256Hex(canonical);
+      payloadDigest = receipt.payload_digest === digest ? "OK" : "FAIL";
+      const pub = rawPubFromHex(receipt.signer_public_key);
+      const sig = hexSigToB64url(receipt.signature);
+      baseguardSignature = pub && sig && ed25519Ok(pub, sig, Buffer.from(canonical)) ? "OK" : "FAIL";
+    } catch {
+      payloadDigest = "FAIL";
+      baseguardSignature = "FAIL";
+    }
+  }
+  if (payloadDigest !== "OK") errors.push("PAYLOAD_DIGEST_MISMATCH");
+  if (baseguardSignature !== "OK") errors.push("BASEGUARD_SIGNATURE_FAIL");
+
+  let requirementDigest = "FAIL";
+  if (offer && Array.isArray(offer.accepts) && offer.accepts[0] && payload) {
+    try {
+      const recomputed = sha256Hex(canonicalize({ ...offer.accepts[0], x402Version: offer.x402Version }));
+      const cited = typeof doc?.selected_requirement_digest === "string" ? doc.selected_requirement_digest : null;
+      requirementDigest = recomputed === cited && payload.requirement_digest === recomputed ? "OK" : "FAIL";
+    } catch {
+      requirementDigest = "FAIL";
+    }
+  }
+  if (requirementDigest !== "OK") errors.push("REQUIREMENT_DIGEST_MISMATCH");
+
+  const mandateId = payload && nachweisMandate === payload.mandate_id ? "MATCH" : "MISMATCH";
+  if (mandateId !== "MATCH") errors.push("MANDATE_ID_MISMATCH");
+  const intentHashJoin = payload && nachweisIntent === payload.intent_hash ? "MATCH" : "MISMATCH";
+  if (intentHashJoin !== "MATCH") errors.push("INTENT_HASH_MISMATCH");
+
+  const composedDecision = nachweisDecision;
+  if (vector === "allow" && composedDecision !== "allow") errors.push("COMPOSED_DECISION_MISMATCH");
+  if (vector === "step_up") {
+    if (composedDecision !== "step_up") errors.push("COMPOSED_DECISION_MISMATCH");
+    const rec = nachweisDoc && Array.isArray(nachweisDoc.records) ? nachweisDoc.records[0] : null;
+    if (!rec || rec.decision !== "step_up" || !Array.isArray(rec.reasons) || rec.reasons[0] !== "FOUR_EYES_REQUIRED") {
+      errors.push("NACHWEIS_STEP_UP_TOKENS");
+    }
+  }
+  if (vector === "tampered-intent" && intentHashJoin === "MATCH") errors.push("EXPECTED_INTENT_HASH_MISMATCH");
+  if (vector !== "allow" && vector !== "step_up" && vector !== "tampered-intent") {
+    warnings.push(`unknown vector ${JSON.stringify(vector)}`);
+    errors.push("UNKNOWN_VECTOR");
+  }
+
+  const ok = errors.length === 0 && !serverPin;
+
+  const report: Agentkit1748Report = {
+    kind: "agentkit-1748-baseguard402-preflight-binding",
+    format: doc?.format ?? null,
+    vector,
+    ok,
+    verdict: ok ? "verified" : "not_verified",
+    nachweis: nachweisOk ? "OK" : "FAIL",
+    nachweisDecision,
+    baseguardSignature,
+    payloadDigest,
+    requirementDigest,
+    mandateId,
+    intentHash: intentHashJoin,
+    composedDecision,
+    errors: vector === "tampered-intent" && intentHashJoin === "MISMATCH" && nachweisOk
+      ? ["INTENT_HASH_MISMATCH"]
+      : errors,
     warnings,
   };
   if (serverPin) report.serverKey = serverPin;

@@ -37,6 +37,7 @@ __all__ = [
     "verify_acp_approved_state_binding",
     "verify_acp_evidence_links",
     "verify_x402_signed_delivery_receipt",
+    "verify_agentkit_1748_baseguard402",
     "verify_any",
     "RECEIPT_PROFILE",
     "resolve_receipt",
@@ -1218,6 +1219,9 @@ def verify_any(doc: Any, server_key: PinnedKeys = None, record_hash: Optional[st
     if f == "x402-signed-delivery-receipt/v1":
         from .interop import verify_x402_signed_delivery_receipt
         return verify_x402_signed_delivery_receipt(doc, server_key)
+    if f == "agentkit-1748-baseguard402-preflight-binding/v1":
+        from .interop import verify_agentkit_1748_baseguard402
+        return verify_agentkit_1748_baseguard402(doc, server_key)
     return {"kind": "nachweis", **verify_nachweis(doc, server_key)}
 
 
@@ -1377,4 +1381,8 @@ def resolve_receipt(export: Any, receipt_id: Any, drift: bool = True) -> Dict[st
     return out
 
 
-from .interop import verify_acp_approved_state_binding, verify_x402_signed_delivery_receipt  # noqa: E402
+from .interop import (  # noqa: E402
+    verify_acp_approved_state_binding,
+    verify_x402_signed_delivery_receipt,
+    verify_agentkit_1748_baseguard402,
+)

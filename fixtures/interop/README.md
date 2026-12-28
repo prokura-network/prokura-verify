@@ -11,6 +11,7 @@ Synthetic vectors for public standards discussions. Each signed file uses a dete
 | [`acp-343-approved-state-binding/`](acp-343-approved-state-binding/) | [ACP PR #343](https://github.com/agentic-commerce-protocol/agentic-commerce-protocol/pull/343) | Official `conformance.approved_completion.json` run (`CONFORMANCE.md`) plus earlier signed-state fixtures: canonical digest, buyer signature, match vector, and a tampered session whose `/complete` refusal carries both hashes |
 | [`acp-340-evidence-links/`](acp-340-evidence-links/) | [ACP SEP #340](https://github.com/agentic-commerce-protocol/agentic-commerce-protocol/issues/340) | `evidence.record_digest` over exact carried `nachweis/v1` octets; pretty versus compact re-serialization; refused `complete` linked to a signed `DENY` with no order; digest and settled-amount negatives |
 | [`x402-4116-signed-delivery-receipt/`](x402-4116-signed-delivery-receipt/) | [x402 #4116](https://github.com/x402-foundation/x402/issues/4116) | Seller-signed delivery receipt, buyer countersignature, hash-chained timeout refusal, and tampered-chain / tampered-body negatives |
+| [`agentkit-1748-baseguard402-preflight-binding/`](agentkit-1748-baseguard402-preflight-binding/) | [coinbase/agentkit #1748](https://github.com/coinbase/agentkit/issues/1748) | BaseGuard402 `x402-decision-v1` receipt joined to a signed `nachweis/v1` export by `mandate_id` and `intent_hash`; four-eyes `step_up`; tampered-intent rejection |
 
 Regenerate (throwaway keys, deterministic seeds):
 

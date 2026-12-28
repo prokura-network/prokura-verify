@@ -1,0 +1,19 @@
+{
+  "kind": "agentkit-1748-baseguard402-preflight-binding",
+  "format": "agentkit-1748-baseguard402-preflight-binding/v1",
+  "vector": "tampered-intent",
+  "ok": false,
+  "verdict": "not_verified",
+  "nachweis": "OK",
+  "nachweisDecision": "allow",
+  "baseguardSignature": "OK",
+  "payloadDigest": "OK",
+  "requirementDigest": "OK",
+  "mandateId": "MATCH",
+  "intentHash": "MISMATCH",
+  "composedDecision": "allow",
+  "errors": [
+    "INTENT_HASH_MISMATCH"
+  ],
+  "warnings": []
+}

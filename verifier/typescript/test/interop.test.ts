@@ -659,3 +659,78 @@ test("ACP #340 settled amount mismatch against approved terms is rejected", () =
   assert.equal(r.settledLine, "MISMATCH");
   assertInteropCli("acp-340-evidence-links", "vector-settled-amount-mismatch.json", "verify-settled-amount-mismatch.json", false, d.server);
 });
+
+const AGENTKIT_DIR = "agentkit-1748-baseguard402-preflight-binding";
+const DEMO_MANDATE = "01M8C99TD64W7PVCKF0X97TESV";
+const DEMO_INTENT = "sha256:74d1ba1ccf8d3faa260b402fda1faa83ecc86bc8225bfbc053487d6d1ebf400f";
+
+test("agentkit #1748 allow bundle verifies signed nachweis/v1 and joins the x402 offer", () => {
+  const d = interop(AGENTKIT_DIR, "bundle-allow.json");
+  const nachweis = d.prokura_nachweis_record;
+  assert.equal(d.format, "agentkit-1748-baseguard402-preflight-binding/v1");
+  assert.equal(d.vector, "allow");
+  assert.equal(nachweis.format, "nachweis/v1");
+  assert.equal(nachweis.records[0].decision, "allow");
+  assert.deepEqual(nachweis.records[0].reasons, ["OK"]);
+  assert.equal(nachweis.records[0].intent.amount, "0.01");
+  assert.equal(nachweis.records[0].intent.currency, "USDC");
+  assert.equal(nachweis.records[0].intent.rail, "x402");
+  assert.equal(nachweis.records[0].intent.payee.value, "x402.baseguard402.xyz");
+  assert.equal(nachweis.records[0].intent.reference.resource, "https://x402.baseguard402.xyz/api/v1/kyb-check");
+  assert.notEqual(nachweis.records[0].mandateId, DEMO_MANDATE);
+  assert.notEqual(nachweis.records[0].intentHash, DEMO_INTENT);
+  assert.equal(d.baseguard402_decision_receipt.payload.mandate_id, nachweis.records[0].mandateId);
+  assert.equal(d.baseguard402_decision_receipt.payload.intent_hash, nachweis.records[0].intentHash);
+  assert.equal(d.baseguard402_decision_receipt.payload.requirement_digest, d.selected_requirement_digest);
+  const nested = verifyNachweis(nachweis, { serverKey: nachweis.server });
+  assert.equal(nested.ok, true, JSON.stringify(nested, null, 2));
+  assert.equal(nested.exportProof, "OK");
+  assert.equal(nested.records[0].intentHash, "OK");
+  assert.equal(nested.records[0].signature, "OK");
+  const r = verifyAny(d, { serverKey: d.server });
+  assert.equal(r.ok, true, JSON.stringify(r, null, 2));
+  assert.equal(r.nachweis, "OK");
+  assert.equal(r.intentHash, "MATCH");
+  assert.equal(r.composedDecision, "allow");
+  assertInteropCli(AGENTKIT_DIR, "bundle-allow.json", "verify-allow.json", true, d.server);
+  const text = runCli(interopPath(AGENTKIT_DIR, "bundle-allow.json"), d.server);
+  assert.equal(text.status, 0, text.stderr);
+  assert.equal(text.stdout.trim().split("\n").at(-1), "VERIFIED");
+});
+
+test("agentkit #1748 four-eyes bundle uses nachweis/v1 step_up and FOUR_EYES_REQUIRED", () => {
+  const d = interop(AGENTKIT_DIR, "bundle-four-eyes-stepup.json");
+  const nachweis = d.prokura_nachweis_record;
+  assert.equal(d.vector, "step_up");
+  assert.equal(nachweis.records[0].decision, "step_up");
+  assert.deepEqual(nachweis.records[0].reasons, ["FOUR_EYES_REQUIRED"]);
+  assert.equal(nachweis.records[0].gateState.stepUpApproved, false);
+  assert.notEqual(nachweis.records[0].mandateId, DEMO_MANDATE);
+  assert.notEqual(nachweis.records[0].intentHash, DEMO_INTENT);
+  assert.equal(d.baseguard402_decision_receipt.payload.intent_hash, nachweis.records[0].intentHash);
+  const nested = verifyNachweis(nachweis, { serverKey: nachweis.server });
+  assert.equal(nested.ok, true, JSON.stringify(nested, null, 2));
+  const r = verifyAny(d, { serverKey: d.server });
+  assert.equal(r.ok, true, JSON.stringify(r, null, 2));
+  assert.equal(r.composedDecision, "step_up");
+  assert.equal(r.nachweisDecision, "step_up");
+  assertInteropCli(AGENTKIT_DIR, "bundle-four-eyes-stepup.json", "verify-four-eyes-stepup.json", true, d.server);
+});
+
+test("agentkit #1748 tampered intent is rejected while the nested nachweis still verifies", () => {
+  const allow = interop(AGENTKIT_DIR, "bundle-allow.json");
+  const d = interop(AGENTKIT_DIR, "bundle-tampered-intent.json");
+  const nachweis = d.prokura_nachweis_record;
+  assert.equal(d.vector, "tampered-intent");
+  assert.equal(d.baseguard402_decision_receipt.signature, allow.baseguard402_decision_receipt.signature);
+  assert.notEqual(nachweis.records[0].intentHash, allow.prokura_nachweis_record.records[0].intentHash);
+  assert.notEqual(nachweis.records[0].intentHash, d.baseguard402_decision_receipt.payload.intent_hash);
+  const nested = verifyNachweis(nachweis, { serverKey: nachweis.server });
+  assert.equal(nested.ok, true, JSON.stringify(nested, null, 2));
+  const r = verifyAny(d, { serverKey: d.server });
+  assert.equal(r.ok, false);
+  assert.equal(r.nachweis, "OK");
+  assert.equal(r.intentHash, "MISMATCH");
+  assert.deepEqual(r.errors, ["INTENT_HASH_MISMATCH"]);
+  assertInteropCli(AGENTKIT_DIR, "bundle-tampered-intent.json", "verify-tampered-intent.json", false, d.server);
+});

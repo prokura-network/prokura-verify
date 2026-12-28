@@ -1,0 +1,17 @@
+{
+  "kind": "agentkit-1748-baseguard402-preflight-binding",
+  "format": "agentkit-1748-baseguard402-preflight-binding/v1",
+  "vector": "step_up",
+  "ok": true,
+  "verdict": "verified",
+  "nachweis": "OK",
+  "nachweisDecision": "step_up",
+  "baseguardSignature": "OK",
+  "payloadDigest": "OK",
+  "requirementDigest": "OK",
+  "mandateId": "MATCH",
+  "intentHash": "MATCH",
+  "composedDecision": "step_up",
+  "errors": [],
+  "warnings": []
+}

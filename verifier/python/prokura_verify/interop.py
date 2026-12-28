@@ -1,4 +1,4 @@
-"""Offline checks for ACP approved-state binding, ACP evidence links and x402 signed delivery receipts.
+"""Offline checks for ACP approved-state binding, ACP evidence links, x402 signed delivery receipts, and the agentkit #1748 BaseGuard402 pre-flight binding.
 
 These documents are synthetic interop vectors. The checks recompute RFC 8785
 canonical bytes, SHA-256 hashes, Ed25519 signatures and hash-chain links.
@@ -380,6 +380,145 @@ def verify_acp_evidence_links(doc: Any, server_key: PinnedKeys = None) -> Dict[s
         "order": order,
         "decision": decision,
         "charged": charged,
+        "warnings": warnings,
+    }
+    if server_pin:
+        report["serverKey"] = server_pin
+    return report
+
+
+def _hex_sig_to_b64url(sig: Any) -> Optional[str]:
+    if not isinstance(sig, str) or len(sig) != 128:
+        return None
+    try:
+        raw = bytes.fromhex(sig)
+    except ValueError:
+        return None
+    if len(raw) != 64:
+        return None
+    import base64
+    return base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
+
+
+def _raw_pub_from_hex(hex_key: Any) -> Optional[bytes]:
+    if not isinstance(hex_key, str) or len(hex_key) != 64:
+        return None
+    try:
+        raw = bytes.fromhex(hex_key)
+    except ValueError:
+        return None
+    return raw if len(raw) == 32 else None
+
+
+def verify_agentkit_1748_baseguard402(doc: Any, server_key: PinnedKeys = None) -> Dict[str, Any]:
+    """Check a BaseGuard402 x402-decision-v1 receipt against a nested nachweis/v1 export."""
+    from . import verify_nachweis
+
+    warnings: List[str] = []
+    errors: List[str] = []
+    doc = doc if isinstance(doc, dict) else {}
+    pinned = _pinned_set(server_key)
+    vector = doc.get("vector")
+    nachweis_doc = doc.get("prokura_nachweis_record") if isinstance(doc.get("prokura_nachweis_record"), dict) else None
+    receipt = doc.get("baseguard402_decision_receipt") if isinstance(doc.get("baseguard402_decision_receipt"), dict) else None
+    payload = receipt.get("payload") if receipt and isinstance(receipt.get("payload"), dict) else None
+    offer = doc.get("x402_offer") if isinstance(doc.get("x402_offer"), dict) else None
+    server = (nachweis_doc or {}).get("server", doc.get("server"))
+    server_pin = _pin_check(server, pinned, "server")
+
+    nachweis_ok = False
+    nachweis_decision = None
+    nachweis_mandate = None
+    nachweis_intent = None
+    rec = None
+    if nachweis_doc:
+        try:
+            report = verify_nachweis(nachweis_doc, server_key if server_key is not None else server)
+            nachweis_ok = report.get("ok") is True
+            records = nachweis_doc.get("records") if isinstance(nachweis_doc.get("records"), list) else []
+            rec = records[0] if records and isinstance(records[0], dict) else None
+            if rec:
+                nachweis_decision = rec.get("decision")
+                nachweis_mandate = rec.get("mandateId")
+                nachweis_intent = rec.get("intentHash")
+        except (TypeError, ValueError, KeyError):
+            nachweis_ok = False
+    if not nachweis_ok:
+        errors.append("NACHWEIS_NOT_VERIFIED")
+
+    payload_digest = "FAIL"
+    baseguard_signature = "FAIL"
+    if payload and receipt:
+        try:
+            canonical = canonicalize(payload)
+            digest = _sha256_hex(canonical.encode("utf-8"))
+            payload_digest = "OK" if receipt.get("payload_digest") == digest else "FAIL"
+            pub = _raw_pub_from_hex(receipt.get("signer_public_key"))
+            sig = _hex_sig_to_b64url(receipt.get("signature"))
+            baseguard_signature = "OK" if pub and sig and ed25519_ok(pub, sig, canonical.encode("utf-8")) else "FAIL"
+        except (TypeError, ValueError):
+            payload_digest = "FAIL"
+            baseguard_signature = "FAIL"
+    if payload_digest != "OK":
+        errors.append("PAYLOAD_DIGEST_MISMATCH")
+    if baseguard_signature != "OK":
+        errors.append("BASEGUARD_SIGNATURE_FAIL")
+
+    requirement_digest = "FAIL"
+    accepts = offer.get("accepts") if offer and isinstance(offer.get("accepts"), list) else []
+    if offer and accepts and isinstance(accepts[0], dict) and payload:
+        try:
+            recomputed = _sha256_hex(canonicalize({**accepts[0], "x402Version": offer.get("x402Version")}).encode("utf-8"))
+            cited = doc.get("selected_requirement_digest") if isinstance(doc.get("selected_requirement_digest"), str) else None
+            requirement_digest = "OK" if recomputed == cited and payload.get("requirement_digest") == recomputed else "FAIL"
+        except (TypeError, ValueError):
+            requirement_digest = "FAIL"
+    if requirement_digest != "OK":
+        errors.append("REQUIREMENT_DIGEST_MISMATCH")
+
+    mandate_id = "MATCH" if payload and nachweis_mandate == payload.get("mandate_id") else "MISMATCH"
+    if mandate_id != "MATCH":
+        errors.append("MANDATE_ID_MISMATCH")
+    intent_hash_join = "MATCH" if payload and nachweis_intent == payload.get("intent_hash") else "MISMATCH"
+    if intent_hash_join != "MATCH":
+        errors.append("INTENT_HASH_MISMATCH")
+
+    composed_decision = nachweis_decision
+    if vector == "allow" and composed_decision != "allow":
+        errors.append("COMPOSED_DECISION_MISMATCH")
+    if vector == "step_up":
+        if composed_decision != "step_up":
+            errors.append("COMPOSED_DECISION_MISMATCH")
+        reasons = rec.get("reasons") if rec else None
+        if not rec or rec.get("decision") != "step_up" or not isinstance(reasons, list) or not reasons or reasons[0] != "FOUR_EYES_REQUIRED":
+            errors.append("NACHWEIS_STEP_UP_TOKENS")
+    if vector == "tampered-intent" and intent_hash_join == "MATCH":
+        errors.append("EXPECTED_INTENT_HASH_MISMATCH")
+    if vector not in ("allow", "step_up", "tampered-intent"):
+        warnings.append(f"unknown vector {vector!r}")
+        errors.append("UNKNOWN_VECTOR")
+
+    ok = not errors and not server_pin
+
+    report_errors = errors
+    if vector == "tampered-intent" and intent_hash_join == "MISMATCH" and nachweis_ok:
+        report_errors = ["INTENT_HASH_MISMATCH"]
+
+    report: Dict[str, Any] = {
+        "kind": "agentkit-1748-baseguard402-preflight-binding",
+        "format": doc.get("format"),
+        "vector": vector,
+        "ok": ok,
+        "verdict": "verified" if ok else "not_verified",
+        "nachweis": "OK" if nachweis_ok else "FAIL",
+        "nachweisDecision": nachweis_decision,
+        "baseguardSignature": baseguard_signature,
+        "payloadDigest": payload_digest,
+        "requirementDigest": requirement_digest,
+        "mandateId": mandate_id,
+        "intentHash": intent_hash_join,
+        "composedDecision": composed_decision,
+        "errors": report_errors,
         "warnings": warnings,
     }
     if server_pin:
