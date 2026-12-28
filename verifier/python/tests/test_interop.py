@@ -582,3 +582,63 @@ def test_acp340_settled_amount_mismatch_fails(capsys):
         d["server"],
         capsys,
     )
+
+
+AGENTKIT_DIR = "agentkit-1748-baseguard402-preflight-binding"
+DEMO_MANDATE = "01M8C99TD64W7PVCKF0X97TESV"
+DEMO_INTENT = "sha256:74d1ba1ccf8d3faa260b402fda1faa83ecc86bc8225bfbc053487d6d1ebf400f"
+
+
+def test_agentkit1748_allow_bundle_verifies(capsys):
+    d = fx(AGENTKIT_DIR, "bundle-allow.json")
+    nachweis = d["prokura_nachweis_record"]
+    assert d["format"] == "agentkit-1748-baseguard402-preflight-binding/v1"
+    assert d["vector"] == "allow"
+    assert nachweis["format"] == "nachweis/v1"
+    assert nachweis["records"][0]["decision"] == "allow"
+    assert nachweis["records"][0]["reasons"] == ["OK"]
+    assert nachweis["records"][0]["intent"]["amount"] == "0.01"
+    assert nachweis["records"][0]["intent"]["currency"] == "USDC"
+    assert nachweis["records"][0]["intent"]["rail"] == "x402"
+    assert nachweis["records"][0]["intent"]["payee"]["value"] == "x402.baseguard402.xyz"
+    assert nachweis["records"][0]["intent"]["reference"]["resource"] == "https://x402.baseguard402.xyz/api/v1/kyb-check"
+    assert nachweis["records"][0]["mandateId"] != DEMO_MANDATE
+    assert nachweis["records"][0]["intentHash"] != DEMO_INTENT
+    assert d["baseguard402_decision_receipt"]["payload"]["mandate_id"] == nachweis["records"][0]["mandateId"]
+    assert d["baseguard402_decision_receipt"]["payload"]["intent_hash"] == nachweis["records"][0]["intentHash"]
+    nested = verify_nachweis(nachweis, nachweis["server"])
+    assert nested["ok"], json.dumps(nested, indent=2)
+    r = verify_any(d, d["server"])
+    assert r["ok"], json.dumps(r, indent=2)
+    assert r["nachweis"] == "OK" and r["intentHash"] == "MATCH" and r["composedDecision"] == "allow"
+    _assert_any_cli(AGENTKIT_DIR, "bundle-allow.json", "verify-allow.json", True, d["server"], capsys)
+
+
+def test_agentkit1748_four_eyes_uses_nachweis_tokens(capsys):
+    d = fx(AGENTKIT_DIR, "bundle-four-eyes-stepup.json")
+    nachweis = d["prokura_nachweis_record"]
+    assert d["vector"] == "step_up"
+    assert nachweis["records"][0]["decision"] == "step_up"
+    assert nachweis["records"][0]["reasons"] == ["FOUR_EYES_REQUIRED"]
+    assert nachweis["records"][0]["gateState"]["stepUpApproved"] is False
+    nested = verify_nachweis(nachweis, nachweis["server"])
+    assert nested["ok"], json.dumps(nested, indent=2)
+    r = verify_any(d, d["server"])
+    assert r["ok"], json.dumps(r, indent=2)
+    assert r["composedDecision"] == "step_up" and r["nachweisDecision"] == "step_up"
+    _assert_any_cli(AGENTKIT_DIR, "bundle-four-eyes-stepup.json", "verify-four-eyes-stepup.json", True, d["server"], capsys)
+
+
+def test_agentkit1748_tampered_intent_rejected(capsys):
+    allow = fx(AGENTKIT_DIR, "bundle-allow.json")
+    d = fx(AGENTKIT_DIR, "bundle-tampered-intent.json")
+    nachweis = d["prokura_nachweis_record"]
+    assert d["vector"] == "tampered-intent"
+    assert d["baseguard402_decision_receipt"]["signature"] == allow["baseguard402_decision_receipt"]["signature"]
+    assert nachweis["records"][0]["intentHash"] != allow["prokura_nachweis_record"]["records"][0]["intentHash"]
+    nested = verify_nachweis(nachweis, nachweis["server"])
+    assert nested["ok"], json.dumps(nested, indent=2)
+    r = verify_any(d, d["server"])
+    assert r["ok"] is False and r["nachweis"] == "OK" and r["intentHash"] == "MISMATCH"
+    assert r["errors"] == ["INTENT_HASH_MISMATCH"]
+    _assert_any_cli(AGENTKIT_DIR, "bundle-tampered-intent.json", "verify-tampered-intent.json", False, d["server"], capsys)

@@ -39,7 +39,7 @@ def main(argv=None) -> int:
         prog="prokura-verify",
         description="Verify a Prokura Nachweis, authorisation evidence, signed daily root, hourly checkpoint or inclusion proof offline.",
     )
-    p.add_argument("file", help="nachweis/v1, authorisation-evidence/v1, merkle-root/v1, merkle-checkpoint/v1, merkle-proof/v1, merkle-checkpoint-proof/v1, acp-approved-state-binding/v1, acp-evidence-links/v1 or x402-signed-delivery-receipt/v1 JSON")
+    p.add_argument("file", help="nachweis/v1, authorisation-evidence/v1, merkle-root/v1, merkle-checkpoint/v1, merkle-proof/v1, merkle-checkpoint-proof/v1, acp-approved-state-binding/v1, acp-evidence-links/v1, x402-signed-delivery-receipt/v1 or agentkit-1748-baseguard402-preflight-binding/v1 JSON")
     p.add_argument("--server-key", help="pin the server key (did:key:z6Mk...); after a rotation, the key ring comma-separated")
     p.add_argument("--record-hash", help="for an inclusion proof: the hash of the record in your Nachweis")
     p.add_argument("--json", action="store_true", help="print the full report as JSON")
@@ -108,6 +108,13 @@ def main(argv=None) -> int:
                       f"paymentPayloadHash={r['paymentPayloadHash']} responseBodyHash={r['responseBodyHash']} "
                       f"sellerSignature={r['sellerSignature']} buyerSignature={r['buyerSignature']}")
             print(f"chain: {report['chain']}")
+            if "serverKey" in report:
+                print(f"server key: {report['serverKey']}")
+        elif report["kind"] == "agentkit-1748-baseguard402-preflight-binding":
+            print(f"{report['format']} vector={report['vector']} nachweis={report['nachweis']} "
+                  f"baseguardSignature={report['baseguardSignature']} payloadDigest={report['payloadDigest']} "
+                  f"requirementDigest={report['requirementDigest']} mandateId={report['mandateId']} "
+                  f"intentHash={report['intentHash']} composedDecision={report['composedDecision']}")
             if "serverKey" in report:
                 print(f"server key: {report['serverKey']}")
         else:

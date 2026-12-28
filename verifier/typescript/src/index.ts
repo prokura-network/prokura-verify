@@ -7,7 +7,7 @@
  */
 import { createHash, createPublicKey, verify as edVerify } from "node:crypto";
 import canonicalizeLib from "canonicalize";
-import { verifyAcpApprovedStateBinding, verifyAcpEvidenceLinks, verifyX402SignedDeliveryReceipt } from "./interop.js";
+import { verifyAcpApprovedStateBinding, verifyAcpEvidenceLinks, verifyX402SignedDeliveryReceipt, verifyAgentkit1748Baseguard402 } from "./interop.js";
 
 // canonicalize ships CJS + ESM typings that differ between versions; normalise.
 const jcs = canonicalizeLib as unknown as (v: unknown) => string | undefined;
@@ -890,7 +890,7 @@ export function verifyAuthorisationEvidence(doc: any, opts: { serverKey?: Pinned
   return report;
 }
 
-export { verifyAcpApprovedStateBinding, verifyAcpEvidenceLinks, verifyX402SignedDeliveryReceipt };
+export { verifyAcpApprovedStateBinding, verifyAcpEvidenceLinks, verifyX402SignedDeliveryReceipt, verifyAgentkit1748Baseguard402 };
 
 /** Dispatch on `format`: authorisation evidence, a Nachweis export, a signed root or checkpoint, an inclusion proof, or an interop fixture. */
 export function verifyAny(doc: any, opts: { serverKey?: PinnedKeys; recordHash?: string } = {}) {
@@ -901,6 +901,7 @@ export function verifyAny(doc: any, opts: { serverKey?: PinnedKeys; recordHash?:
   if (f === "acp-approved-state-binding/v1") return verifyAcpApprovedStateBinding(doc, opts);
   if (f === "acp-evidence-links/v1") return verifyAcpEvidenceLinks(doc, opts);
   if (f === "x402-signed-delivery-receipt/v1") return verifyX402SignedDeliveryReceipt(doc, opts);
+  if (f === "agentkit-1748-baseguard402-preflight-binding/v1") return verifyAgentkit1748Baseguard402(doc, opts);
   return { kind: "nachweis" as const, ...verifyNachweis(doc, opts) };
 }
 

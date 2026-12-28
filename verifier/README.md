@@ -20,6 +20,7 @@ Two independent implementations of [`../docs/nachweis-format.md`](../docs/nachwe
 
 ACP PR #343 official vectors are executed separately: `npm run acp343-conformance` in `typescript/`, or `python3 -m prokura_verify.acp343_conformance` in `python/`. See [`../fixtures/interop/acp-343-approved-state-binding/CONFORMANCE.md`](../fixtures/interop/acp-343-approved-state-binding/CONFORMANCE.md).
 | `x402-signed-delivery-receipt/v1` | interop fixture: seller-signed delivery or refusal receipts on an append-only hash chain, optional buyer countersignature |
+| `agentkit-1748-baseguard402-preflight-binding/v1` | interop fixture: BaseGuard402 `x402-decision-v1` receipt joined to a nested signed `nachweis/v1` export by `mandate_id`, `intent_hash` and `requirement_digest` |
 
 Neither package is published on PyPI or npm yet.
 

@@ -9,6 +9,7 @@
 //   fixtures/interop/acp-343-approved-state-binding/
 //   fixtures/interop/acp-340-evidence-links/
 //   fixtures/interop/x402-4116-signed-delivery-receipt/
+//   fixtures/interop/agentkit-1748-baseguard402-preflight-binding/
 //
 // verify-*.json files are the TypeScript CLI --json reports, written after
 // the bundles. Python reports the same fields with a different key order.
@@ -1238,6 +1239,325 @@ function writeAcp340() {
   console.log("wrote ACP #340 vectors", server.did, agent.did);
 }
 
+// --- 7. coinbase/agentkit #1748 BaseGuard402 pre-flight binding ----------------
+
+const AGENTKIT_FORMAT = "agentkit-1748-baseguard402-preflight-binding/v1";
+const BASEGUARD_URL = "https://x402.baseguard402.xyz/api/v1/kyb-check";
+const BASEGUARD_HOST = "x402.baseguard402.xyz";
+const BASEGUARD_PAY_TO = "0x811B8434b8365b48373a4620C1b9C8436Ea9833b";
+const BASEGUARD_ASSET = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
+
+/** RFC 8032 section 7.1 vector 1. Throwaway TEST KEY, not a production key. */
+function rfc8032Vector1Key(): { privateKey: KeyObject; publicKeyHex: string; spkiDerBase64: string } {
+  const seed = Buffer.from("9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60", "hex");
+  const pkcs8 = Buffer.concat([Buffer.from("302e020100300506032b657004220420", "hex"), seed]);
+  const privateKey = createPrivateKey({ key: pkcs8, format: "der", type: "pkcs8" });
+  const publicKey = createPublicKey(privateKey);
+  const raw = Buffer.from(publicKey.export({ format: "jwk" }).x!, "base64url");
+  const spki = Buffer.concat([Buffer.from("302a300506032b6570032100", "hex"), raw]);
+  return { privateKey, publicKeyHex: raw.toString("hex"), spkiDerBase64: spki.toString("base64") };
+}
+
+function x402Offer() {
+  return {
+    x402Version: 2,
+    accepts: [
+      {
+        network: "eip155:8453",
+        asset: BASEGUARD_ASSET,
+        payTo: BASEGUARD_PAY_TO,
+        amount: "10000",
+      },
+    ],
+  };
+}
+
+function requirementDigest(offer: ReturnType<typeof x402Offer>): string {
+  return sha256Hex(canonicalize({ ...offer.accepts[0], x402Version: offer.x402Version }));
+}
+
+function x402Credential(opts: {
+  mandateId: string;
+  agentDid: string;
+  principal: string;
+  capPerTx: string;
+  fourEyesAbove: string;
+  validFrom: string;
+  validUntil: string;
+}) {
+  return {
+    "@context": ["https://www.w3.org/ns/credentials/v2", "https://prokura.network/ns/v1"],
+    id: `urn:ulid:${opts.mandateId}`,
+    type: ["VerifiableCredential", "AgentAuthorityCredential"],
+    issuer: opts.principal,
+    validFrom: opts.validFrom,
+    validUntil: opts.validUntil,
+    credentialSubject: {
+      id: opts.agentDid,
+      principal: { id: opts.principal, legalName: "interop test principal" },
+      grantedBy: { name: "interop test", method: "demo-unsigned" },
+      scope: {
+        currency: "USDC",
+        capPerTx: opts.capPerTx,
+        capPeriod: { amount: "1.00", period: "P1D" },
+        fourEyesAbove: opts.fourEyesAbove,
+        payees: [{ type: "domain", value: BASEGUARD_HOST, name: "BaseGuard402" }],
+        rails: ["x402"],
+        purposes: ["api_usage"],
+      },
+      delegation: { subDelegate: false, maxDepth: 0, parent: null },
+      evidence: { retainDays: 3650, exportFormat: "nachweis/v1" },
+    },
+  };
+}
+
+function signBaseGuardReceipt(payload: Record<string, unknown>, key: ReturnType<typeof rfc8032Vector1Key>) {
+  const canonical = canonicalize(payload);
+  return {
+    payload,
+    canonical_scheme: "jcs-rfc8785",
+    payload_digest: sha256Hex(canonical),
+    signature_scheme: "ed25519-rfc8032",
+    signer_public_key: key.publicKeyHex,
+    public_key_spki_der_base64: key.spkiDerBase64,
+    key_discovery_url: "https://x402.baseguard402.xyz/.well-known/x402-decision-key.json",
+    signature: sign(null, Buffer.from(canonical), key.privateKey).toString("hex"),
+  };
+}
+
+function writeAgentkit1748() {
+  const dir = join(INTEROP, "agentkit-1748-baseguard402-preflight-binding");
+  const server = testKey("agentkit-1748-baseguard402-preflight-binding/server");
+  const agent = testKey("agentkit-1748-baseguard402-preflight-binding/agent");
+  const baseguard = rfc8032Vector1Key();
+  const principal = "did:web:interop.example";
+  const offer = x402Offer();
+  const selected_requirement_digest = requirementDigest(offer);
+  const payee = { type: "domain", value: BASEGUARD_HOST, name: "BaseGuard402" };
+  const noteBase = "SYNTHETIC interop test data signed with a throwaway key. Not issued by Prokura. TEST KEY labels: agentkit-1748-baseguard402-preflight-binding/server and /agent. BaseGuard402 signatures use the RFC 8032 section 7.1 vector 1 throwaway seed.";
+
+  function signedNachweis(opts: {
+    mandateId: string;
+    recordId: string;
+    nonce: string;
+    decision: "allow" | "step_up";
+    reasons: string[];
+    fourEyesAbove: string;
+    createdAt: string;
+    exportedAt: string;
+    note: string;
+    description: string;
+  }) {
+    const unsigned = {
+      mandateId: opts.mandateId,
+      agentId: agent.did,
+      amount: "0.01",
+      currency: "USDC",
+      payee,
+      purpose: "api_usage",
+      reference: {
+        description: opts.description,
+        resource: BASEGUARD_URL,
+      },
+      rail: "x402",
+      protocol: "mcp",
+      nonce: opts.nonce,
+      createdAt: opts.createdAt,
+    };
+    const intent = signedIntent(unsigned, agent);
+    const record: any = {
+      id: opts.recordId,
+      prevHash: GENESIS,
+      kind: "pay",
+      refId: null,
+      mandateId: opts.mandateId,
+      agentId: agent.did,
+      principalId: principal,
+      intent,
+      intentHash: intentHash(intent),
+      decision: opts.decision,
+      reasons: opts.reasons,
+      stepUp: null,
+      gateState: {
+        ...gateState(opts.createdAt.replace(".000Z", ".100Z")),
+        stepUpApproved: false,
+      },
+      rail: "x402",
+      railRef: null,
+      railStatus: null,
+      amount: "0.01",
+      currency: "USDC",
+      payee,
+      createdAt: opts.createdAt.replace(".000Z", ".200Z"),
+      v: 2,
+      mandateSeq: 1,
+      mandatePrevHash: GENESIS,
+      agentName: "interop-agentkit1748-agent",
+    };
+    finishRecord(record, server);
+    const credential = x402Credential({
+      mandateId: opts.mandateId,
+      agentDid: agent.did,
+      principal,
+      capPerTx: "0.02",
+      fourEyesAbove: opts.fourEyesAbove,
+      validFrom: "2026-12-23T09:00:00.000Z",
+      validUntil: "2026-12-23T11:00:00.000Z",
+    });
+    const body = {
+      format: "nachweis/v1",
+      note: opts.note,
+      exportedAt: opts.exportedAt,
+      subject: record.id,
+      records: [record],
+      credential,
+      server: server.did,
+    };
+    return { exportDoc: signExport(body, server), intentHash: record.intentHash as string, credential };
+  }
+
+  const allowMandate = "01INTEROPAK1748BGALLOW0001";
+  const allow = signedNachweis({
+    mandateId: allowMandate,
+    recordId: "01INTEROPAK1748BGALLOWREC1",
+    nonce: "ak1748-allow-nonce01",
+    decision: "allow",
+    reasons: ["OK"],
+    fourEyesAbove: "0.01",
+    createdAt: "2026-12-23T10:00:00.000Z",
+    exportedAt: "2026-12-23T10:00:01.000Z",
+    note: noteBase + " Gate decision allow for a 0.01 USDC x402 payment to x402.baseguard402.xyz under a 0.02 USDC cap.",
+    description: "BaseGuard402 KYB check for the bound x402 offer",
+  });
+  const allowPolicyDigest = sha256Hex(canonicalize(allow.credential.credentialSubject.scope));
+  const allowReceipt = signBaseGuardReceipt({
+    version: "x402-decision-v1",
+    issued_at: "2026-12-23T10:00:00+00:00",
+    url: BASEGUARD_URL,
+    decision: "allowed",
+    effective_policy_action: "allow",
+    reason_codes: [
+      "CANONICAL_HTTP_402",
+      "MANDATE_VALID_WINDOW_OK",
+      "MANDATE_RAIL_X402_ALLOWED",
+      "PAYTO_VERIFIED_DNS",
+      "HOST_ALLOWLIST_MATCH",
+      "WITHIN_PER_TX_CAP",
+    ],
+    requirement_digest: selected_requirement_digest,
+    policy_digest: allowPolicyDigest,
+    policy_id: allowMandate,
+    mandate_id: allowMandate,
+    intent_hash: allow.intentHash,
+    checked_pay_to: BASEGUARD_PAY_TO,
+    amount_usdc: "0.01",
+    network: "eip155:8453",
+  }, baseguard);
+
+  const allowBundle = {
+    format: AGENTKIT_FORMAT,
+    note: noteBase + " Allow vector: domain mandate, DNS _x402-payto proof, matching mandate_id and intent_hash, composed_decision allow.",
+    discussion: "https://github.com/coinbase/agentkit/issues/1748",
+    vector: "allow",
+    server: server.did,
+    x402_offer: offer,
+    selected_requirement_digest,
+    payout_proof: {
+      checked_field: "payTo",
+      status: "verified",
+      level: "dns",
+      source: "dns",
+      matched_address: BASEGUARD_PAY_TO,
+      matched_host: BASEGUARD_HOST,
+      dns_match_scope: "exact",
+      dns_label_distance: 0,
+      recommended_action: "allow",
+    },
+    baseguard402_decision_receipt: allowReceipt,
+    prokura_nachweis_record: allow.exportDoc,
+  };
+  const allowPath = join(dir, "bundle-allow.json");
+  writeJson(allowPath, allowBundle);
+  writeVerify(allowPath, join(dir, "verify-allow.json"), server.did);
+
+  const stepMandate = "01INTEROPAK1748BGSTEPUP001";
+  const step = signedNachweis({
+    mandateId: stepMandate,
+    recordId: "01INTEROPAK1748BGSTEPUPRC1",
+    nonce: "ak1748-stepup-nonce1",
+    decision: "step_up",
+    reasons: ["FOUR_EYES_REQUIRED"],
+    fourEyesAbove: "0.00",
+    createdAt: "2026-12-23T10:05:00.000Z",
+    exportedAt: "2026-12-23T10:05:01.000Z",
+    note: noteBase + " Gate decision step_up: 0.01 USDC is above fourEyesAbove 0.00 USDC and stepUpApproved is false (FOUR_EYES_REQUIRED).",
+    description: "BaseGuard402 KYB check requiring four-eyes approval",
+  });
+  const stepPolicyDigest = sha256Hex(canonicalize(step.credential.credentialSubject.scope));
+  const stepReceipt = signBaseGuardReceipt({
+    version: "x402-decision-v1",
+    issued_at: "2026-12-23T10:05:00+00:00",
+    url: BASEGUARD_URL,
+    decision: "escalate",
+    effective_policy_action: "prompt_human",
+    reason_codes: ["FOUR_EYES_STEP_UP_REQUIRED"],
+    requirement_digest: selected_requirement_digest,
+    policy_digest: stepPolicyDigest,
+    policy_id: stepMandate,
+    mandate_id: stepMandate,
+    intent_hash: step.intentHash,
+    checked_pay_to: BASEGUARD_PAY_TO,
+    amount_usdc: "0.01",
+    network: "eip155:8453",
+  }, baseguard);
+  const stepBundle = {
+    format: AGENTKIT_FORMAT,
+    note: noteBase + " Four-eyes vector: nachweis/v1 decision step_up with reason FOUR_EYES_REQUIRED. BaseGuard402 still records its own escalate token FOUR_EYES_STEP_UP_REQUIRED.",
+    discussion: "https://github.com/coinbase/agentkit/issues/1748",
+    vector: "step_up",
+    server: server.did,
+    x402_offer: offer,
+    selected_requirement_digest,
+    baseguard402_decision_receipt: stepReceipt,
+    prokura_nachweis_record: step.exportDoc,
+  };
+  const stepPath = join(dir, "bundle-four-eyes-stepup.json");
+  writeJson(stepPath, stepBundle);
+  writeVerify(stepPath, join(dir, "verify-four-eyes-stepup.json"), server.did);
+
+  const tampered = signedNachweis({
+    mandateId: allowMandate,
+    recordId: "01INTEROPAK1748BGTAMPERREC",
+    nonce: "ak1748-tamper-nonce1",
+    decision: "allow",
+    reasons: ["OK"],
+    fourEyesAbove: "0.01",
+    createdAt: "2026-12-23T10:10:00.000Z",
+    exportedAt: "2026-12-23T10:10:01.000Z",
+    note: noteBase + " Negative vector: this signed nachweis/v1 allow binds a different intent than the BaseGuard402 receipt.",
+    description: "Different KYB check intent used as a replay against the original receipt",
+  });
+  if (tampered.intentHash === allow.intentHash) {
+    throw new Error("tampered nachweis intentHash must differ from the allow receipt");
+  }
+  const tamperedBundle = {
+    format: AGENTKIT_FORMAT,
+    note: noteBase + " Negative vector: the BaseGuard402 receipt is the allow receipt. The nested nachweis/v1 export is independently signed and verifies, but its intentHash does not match the receipt (INTENT_HASH_MISMATCH).",
+    discussion: "https://github.com/coinbase/agentkit/issues/1748",
+    vector: "tampered-intent",
+    server: server.did,
+    x402_offer: offer,
+    selected_requirement_digest,
+    payout_proof: allowBundle.payout_proof,
+    baseguard402_decision_receipt: allowReceipt,
+    prokura_nachweis_record: tampered.exportDoc,
+  };
+  const tamperedPath = join(dir, "bundle-tampered-intent.json");
+  writeJson(tamperedPath, tamperedBundle);
+  writeVerify(tamperedPath, join(dir, "verify-tampered-intent.json"), server.did);
+  console.log("wrote agentkit #1748 BaseGuard402 vectors", server.did, agent.did);
+}
+
 writeAp2();
 writeAp2ReviewBinding();
 writeOssf66();
@@ -1245,3 +1565,4 @@ writeOssf61();
 writeAcp343();
 writeAcp340();
 writeX4024116();
+writeAgentkit1748();

@@ -1,6 +1,9 @@
 {
-  "note": "TEST KEY (RFC 8032 Section 7.1 Vector 1 throwaway seed; public key d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a). 0.005 USDC > fourEyesAbove 0.004 USDC without stepUpApproved.",
+  "format": "agentkit-1748-baseguard402-preflight-binding/v1",
+  "note": "SYNTHETIC interop test data signed with a throwaway key. Not issued by Prokura. TEST KEY labels: agentkit-1748-baseguard402-preflight-binding/server and /agent. BaseGuard402 signatures use the RFC 8032 section 7.1 vector 1 throwaway seed. Four-eyes vector: nachweis/v1 decision step_up with reason FOUR_EYES_REQUIRED. BaseGuard402 still records its own escalate token FOUR_EYES_STEP_UP_REQUIRED.",
   "discussion": "https://github.com/coinbase/agentkit/issues/1748",
+  "vector": "step_up",
+  "server": "did:key:z6MksMQdFrv9v5yT9nLCe2WiQFnuicxMdzNUcXbBazZSHgUK",
   "x402_offer": {
     "x402Version": 2,
     "accepts": [
@@ -8,61 +11,168 @@
         "network": "eip155:8453",
         "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
         "payTo": "0x811B8434b8365b48373a4620C1b9C8436Ea9833b",
-        "amount": "5000"
+        "amount": "10000"
       }
     ]
   },
-  "selected_requirement_digest": "38801e2589da3e2158965bcdcff0612dc03e4c17d59b7a8a708829f7ea80fa37",
+  "selected_requirement_digest": "47b7f9a7ecde59869aae2075b13af6b16b94d5f49a6f6466b5cf5e3c105a7024",
   "baseguard402_decision_receipt": {
     "payload": {
       "version": "x402-decision-v1",
-      "issued_at": "2026-12-23T10:00:00+00:00",
+      "issued_at": "2026-12-23T10:05:00+00:00",
       "url": "https://x402.baseguard402.xyz/api/v1/kyb-check",
       "decision": "escalate",
       "effective_policy_action": "prompt_human",
       "reason_codes": [
         "FOUR_EYES_STEP_UP_REQUIRED"
       ],
-      "requirement_digest": "38801e2589da3e2158965bcdcff0612dc03e4c17d59b7a8a708829f7ea80fa37",
-      "policy_digest": "821ab605d141bb6a66700a0da0b703cfb1e4e9e0897bc7eaeb89310da715fdd0",
-      "policy_id": "01M8C99TD64W7PVCKF0X97TESV",
-      "mandate_id": "01M8C99TD64W7PVCKF0X97TESV",
-      "intent_hash": "sha256:74d1ba1ccf8d3faa260b402fda1faa83ecc86bc8225bfbc053487d6d1ebf400f",
+      "requirement_digest": "47b7f9a7ecde59869aae2075b13af6b16b94d5f49a6f6466b5cf5e3c105a7024",
+      "policy_digest": "7fc5de2b1e587b558ecb432bb995809463aff2e1147ceb36304db4a73c025093",
+      "policy_id": "01INTEROPAK1748BGSTEPUP001",
+      "mandate_id": "01INTEROPAK1748BGSTEPUP001",
+      "intent_hash": "sha256:e1941417ccca8c9b4826fc9ffc993fa592ed2a4cb15d756f0913d1372f96889e",
       "checked_pay_to": "0x811B8434b8365b48373a4620C1b9C8436Ea9833b",
-      "amount_usdc": "0.005",
+      "amount_usdc": "0.01",
       "network": "eip155:8453"
     },
     "canonical_scheme": "jcs-rfc8785",
-    "payload_digest": "d8c52141f5383dbfd0e3e0a751a0cc807d852567f91ca4c9870eb630a8b6e70d",
+    "payload_digest": "c0177c381ac237b0f7173c61f7d99324fcb47bc5a2ba7361d1b5d3a2607b751f",
     "signature_scheme": "ed25519-rfc8032",
     "signer_public_key": "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a",
     "public_key_spki_der_base64": "MCowBQYDK2VwAyEA11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=",
     "key_discovery_url": "https://x402.baseguard402.xyz/.well-known/x402-decision-key.json",
-    "signature": "129401a5c1d8c3b2e912aada11f24bf4f2e61cd62879f73a1ac19fdb58e6b1aa10fe4a645289cc53a21bc4886c3be745e1a60c82c5f2125c01159efe8034b20e"
+    "signature": "6ee48d75c918a0c35b160642fdb87375130099773d5cc33162845ae0390d481918ce6ec92a7bf6a5f8deac06e687db5f4a1d66c92a038e20b94e1741d19cf80b"
   },
   "prokura_nachweis_record": {
     "format": "nachweis/v1",
-    "mandateId": "01M8C99TD64W7PVCKF0X97TESV",
-    "intentHash": "sha256:74d1ba1ccf8d3faa260b402fda1faa83ecc86bc8225bfbc053487d6d1ebf400f",
-    "decision": "step-up",
-    "reasons": [
-      "FOUR_EYES_STEP_UP_REQUIRED"
+    "note": "SYNTHETIC interop test data signed with a throwaway key. Not issued by Prokura. TEST KEY labels: agentkit-1748-baseguard402-preflight-binding/server and /agent. BaseGuard402 signatures use the RFC 8032 section 7.1 vector 1 throwaway seed. Gate decision step_up: 0.01 USDC is above fourEyesAbove 0.00 USDC and stepUpApproved is false (FOUR_EYES_REQUIRED).",
+    "exportedAt": "2026-12-23T10:05:01.000Z",
+    "subject": "01INTEROPAK1748BGSTEPUPRC1",
+    "records": [
+      {
+        "id": "01INTEROPAK1748BGSTEPUPRC1",
+        "prevHash": "0000000000000000000000000000000000000000000000000000000000000000",
+        "kind": "pay",
+        "refId": null,
+        "mandateId": "01INTEROPAK1748BGSTEPUP001",
+        "agentId": "did:key:z6MksivGzHiuHXsaCPXEXJpRxVGyUeq2WfDKNL72WSUxkzYG",
+        "principalId": "did:web:interop.example",
+        "intent": {
+          "mandateId": "01INTEROPAK1748BGSTEPUP001",
+          "agentId": "did:key:z6MksivGzHiuHXsaCPXEXJpRxVGyUeq2WfDKNL72WSUxkzYG",
+          "amount": "0.01",
+          "currency": "USDC",
+          "payee": {
+            "type": "domain",
+            "value": "x402.baseguard402.xyz",
+            "name": "BaseGuard402"
+          },
+          "purpose": "api_usage",
+          "reference": {
+            "description": "BaseGuard402 KYB check requiring four-eyes approval",
+            "resource": "https://x402.baseguard402.xyz/api/v1/kyb-check"
+          },
+          "rail": "x402",
+          "protocol": "mcp",
+          "nonce": "ak1748-stepup-nonce1",
+          "createdAt": "2026-12-23T10:05:00.000Z",
+          "agentSignature": "H5BcIwp69i1T7bsPkif10f2qIhMeS1D4rBj8sqHDiZNPNvovBLCjhczef0qdHai_q6ehOj6LZkUps4ZN0OJgAw=="
+        },
+        "intentHash": "sha256:e1941417ccca8c9b4826fc9ffc993fa592ed2a4cb15d756f0913d1372f96889e",
+        "decision": "step_up",
+        "reasons": [
+          "FOUR_EYES_REQUIRED"
+        ],
+        "stepUp": null,
+        "gateState": {
+          "now": "2026-12-23T10:05:00.100Z",
+          "spentThisPeriod": "0.00",
+          "seenInvoiceHashes": [],
+          "seenNonces": [],
+          "revocationBit": false,
+          "credentialProofValid": true,
+          "stepUpApproved": false
+        },
+        "rail": "x402",
+        "railRef": null,
+        "railStatus": null,
+        "amount": "0.01",
+        "currency": "USDC",
+        "payee": {
+          "type": "domain",
+          "value": "x402.baseguard402.xyz",
+          "name": "BaseGuard402"
+        },
+        "createdAt": "2026-12-23T10:05:00.200Z",
+        "v": 2,
+        "mandateSeq": 1,
+        "mandatePrevHash": "0000000000000000000000000000000000000000000000000000000000000000",
+        "agentName": "interop-agentkit1748-agent",
+        "hash": "c0557389f56a191fd798506bc0ac747996ddf707bca7dc269471b25e857d0757",
+        "signature": "IgMK5m6DX5RKwXT8rVff3Zh5VjGmOp071yu7XsxAQdu5sezyNN4CnhqA8aKUk0gP2ysWoxWiWAs0YO5Z50OOCA=="
+      }
     ],
-    "gateState": {
-      "now": "2026-12-23T10:00:00.000Z",
-      "spentThisPeriod": "0.00",
-      "revocationBit": false,
-      "credentialProofValid": true,
-      "stepUpApproved": false
+    "credential": {
+      "@context": [
+        "https://www.w3.org/ns/credentials/v2",
+        "https://prokura.network/ns/v1"
+      ],
+      "id": "urn:ulid:01INTEROPAK1748BGSTEPUP001",
+      "type": [
+        "VerifiableCredential",
+        "AgentAuthorityCredential"
+      ],
+      "issuer": "did:web:interop.example",
+      "validFrom": "2026-12-23T09:00:00.000Z",
+      "validUntil": "2026-12-23T11:00:00.000Z",
+      "credentialSubject": {
+        "id": "did:key:z6MksivGzHiuHXsaCPXEXJpRxVGyUeq2WfDKNL72WSUxkzYG",
+        "principal": {
+          "id": "did:web:interop.example",
+          "legalName": "interop test principal"
+        },
+        "grantedBy": {
+          "name": "interop test",
+          "method": "demo-unsigned"
+        },
+        "scope": {
+          "currency": "USDC",
+          "capPerTx": "0.02",
+          "capPeriod": {
+            "amount": "1.00",
+            "period": "P1D"
+          },
+          "fourEyesAbove": "0.00",
+          "payees": [
+            {
+              "type": "domain",
+              "value": "x402.baseguard402.xyz",
+              "name": "BaseGuard402"
+            }
+          ],
+          "rails": [
+            "x402"
+          ],
+          "purposes": [
+            "api_usage"
+          ]
+        },
+        "delegation": {
+          "subDelegate": false,
+          "maxDepth": 0,
+          "parent": null
+        },
+        "evidence": {
+          "retainDays": 3650,
+          "exportFormat": "nachweis/v1"
+        }
+      }
+    },
+    "server": "did:key:z6MksMQdFrv9v5yT9nLCe2WiQFnuicxMdzNUcXbBazZSHgUK",
+    "proof": {
+      "type": "Ed25519Canonical",
+      "verificationMethod": "did:key:z6MksMQdFrv9v5yT9nLCe2WiQFnuicxMdzNUcXbBazZSHgUK",
+      "signature": "BfWuwDvRQQqJOoGN95zf8F731ExJ3VGxtFm8lya-6q6eK46_Y1Tg03GaocbiPKfl-T43Kcxpi9wOhGLb2NFnCw=="
     }
-  },
-  "expected_verification": {
-    "verified": true,
-    "composed_decision": "step_up",
-    "mandate_id": "01M8C99TD64W7PVCKF0X97TESV",
-    "intent_hash": "sha256:74d1ba1ccf8d3faa260b402fda1faa83ecc86bc8225bfbc053487d6d1ebf400f",
-    "requirement_digest": "38801e2589da3e2158965bcdcff0612dc03e4c17d59b7a8a708829f7ea80fa37",
-    "policy_digest": "821ab605d141bb6a66700a0da0b703cfb1e4e9e0897bc7eaeb89310da715fdd0",
-    "errors": []
   }
 }
