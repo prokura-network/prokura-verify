@@ -4,7 +4,7 @@ Two independent implementations of [`../docs/nachweis-format.md`](../docs/nachwe
 
 | | Install | Run | Test |
 |---|---|---|---|
-| Python 3.9+ | `pip install "git+https://github.com/prokura-network/prokura-verify#subdirectory=verifier/python"`, or `cd python && pip install -e .` from a clone | `prokura-verify FILE [--server-key did:key:…[,did:key:…]] [--record-hash HEX] [--json]` | `pip install -e '.[test]' && pytest` |
+| Python 3.10+ | `pip install "git+https://github.com/prokura-network/prokura-verify#subdirectory=verifier/python"`, or `cd python && pip install -e .` from a clone | `prokura-verify FILE [--server-key did:key:…[,did:key:…]] [--record-hash HEX] [--json]` | `pip install -e '.[test]' && pytest` |
 | TypeScript, Node 20+ | `cd typescript && npm install` | `npm run verify -- FILE [same options]` | `npm test` |
 
 `FILE` is any of the documents we sign, recognised by its `format`:
@@ -35,7 +35,7 @@ proof = verify_proof(proof_doc, server_key="did:key:z6Mk…", record_hash=record
 ```
 
 ```ts
-import { verifyNachweis, verifyProof } from "@prokura/verify";
+import { verifyNachweis, verifyProof } from "prokura-verify";
 const report = verifyNachweis(doc, { serverKey: "did:key:z6Mk…" });
 const proof = verifyProof(proofDoc, { serverKey: ["did:key:z6Mk…"], recordHash: record.hash });
 ```
@@ -50,7 +50,7 @@ r = resolve_receipt(doc, receipt_id)   # r["ok"], r["codes"], r["decision"]
 ```
 
 ```ts
-import { resolveReceipt } from "@prokura/verify";
+import { resolveReceipt } from "prokura-verify";
 const r = resolveReceipt(doc, receiptId);
 ```
 

@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 (unreleased)
+
+The version in this repository is 0.4.0: `server.json`, the Python package and the TypeScript package. `prokura-guard` stays 0.1.0. The git tags and the GitHub releases are created after this change is merged. The Python package now requires Python 3.10 or newer. The TypeScript package is renamed from `@prokura/verify` to `prokura-verify`. Registry packages omit the ACP #343 conformance runner, tests and fixtures. Until those packages are published, install from this repository as the README describes.
 
 - Agentkit #1748 BaseGuard402 interop pack at `fixtures/interop/agentkit-1748-baseguard402-preflight-binding/`: a signed `nachweis/v1` export nested with a BaseGuard402 `x402-decision-v1` receipt, joined by fresh synthetic `mandate_id` and `intent_hash` values for this x402 offer. Allow, four-eyes `step_up` (`FOUR_EYES_REQUIRED`), and tampered-intent (`INTENT_HASH_MISMATCH`) vectors. Format `agentkit-1748-baseguard402-preflight-binding/v1`. Throwaway keys only. Both verifiers pin the committed CLI reports. Follows [PR #39](https://github.com/prokura-network/prokura-verify/pull/39) by `@mirkoleesch-ai`.
 - ACP #340 `evidence_links` interop pack at `fixtures/interop/acp-340-evidence-links/`: signed `nachweis/v1` ALLOW and DENY receipts, `evidence.record_digest` over exact carried octets (distinct from the nachweis/v1 record hash), pretty versus compact re-serialization, a refused `complete` session with no order, a rewritten `record_digest`, and a settled-amount mismatch against approved terms. Format `acp-evidence-links/v1`. Throwaway keys only. Both verifiers pin the committed CLI reports.

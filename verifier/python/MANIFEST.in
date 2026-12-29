@@ -1,0 +1,12 @@
+include LICENSE
+include README.md
+include pyproject.toml
+include setup.py
+graft prokura_verify
+exclude prokura_verify/acp343_conformance.py
+prune tests
+prune fixtures
+global-exclude __pycache__
+global-exclude *.py[cod]
+global-exclude .env
+global-exclude *.pem

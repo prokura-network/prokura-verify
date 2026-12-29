@@ -1,0 +1,297 @@
+name: release
+on:
+  push:
+    tags:
+      - "v*"
+      - "guard-v*"
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    outputs:
+      kind: ${{ steps.meta.outputs.kind }}
+      version: ${{ steps.meta.outputs.version }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - id: meta
+        name: Match the tag to package versions
+        run: |
+          python3 - <<'PY'
+          import json, os, re, sys
+          tag = os.environ["GITHUB_REF_NAME"]
+          py = re.search(r'^version = "([^"]+)"', open("verifier/python/pyproject.toml").read(), re.M).group(1)
+          ts = json.load(open("verifier/typescript/package.json"))["version"]
+          server = json.load(open("server.json"))["version"]
+          guard = json.load(open("guard/package.json"))["version"]
+          if tag.startswith("guard-v"):
+              version = tag[len("guard-v"):]
+              print(f"tag={tag} guard={guard}")
+              if version != guard:
+                  sys.exit(f"tag {tag} does not match prokura-guard {guard}")
+              kind = "guard"
+          elif tag.startswith("v"):
+              version = tag[1:]
+              print(f"tag={tag} server.json={server} typescript={ts} python={py}")
+              if not (version == server == ts == py):
+                  sys.exit(f"tag {tag} does not match server.json/python/typescript versions")
+              changelog = open("CHANGELOG.md").read()
+              dated = re.search(rf"^## {re.escape(version)} \((\d{{4}}-\d{{2}}-\d{{2}})\)\s*$", changelog, re.M)
+              if not dated:
+                  sys.exit(f"CHANGELOG.md has no dated entry for {version}")
+              kind = "verify"
+          else:
+              sys.exit(f"unsupported tag {tag}")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              out.write(f"kind={kind}\nversion={version}\n")
+          PY
+
+  verifier-typescript:
+    needs: gate
+    runs-on: ubuntu-latest
+    strategy: { fail-fast: false, matrix: { node: [20, 22] } }
+    defaults: { run: { working-directory: verifier/typescript } }
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with: { node-version: "${{ matrix.node }}" }
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+
+  verifier-python:
+    needs: gate
+    runs-on: ubuntu-latest
+    strategy: { fail-fast: false, matrix: { python: ["3.10", "3.12", "3.13"] } }
+    defaults: { run: { working-directory: verifier/python } }
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with: { python-version: "${{ matrix.python }}" }
+      - run: pip install -e '.[test]'
+      - run: pytest -q
+
+  profile-fixtures:
+    needs: gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with: { python-version: "3.12" }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with: { node-version: 22 }
+      - run: pip install -e ./verifier/python
+      - run: npm --prefix verifier/typescript ci
+      - name: assert every profile fixture against both verifiers
+        run: python3 scripts/run-profile-fixtures.py
+      - name: authorisation-evidence reports match in both verifiers
+        run: python3 scripts/check-authorisation-reports.py
+
+  examples-typecheck:
+    needs: gate
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: examples/typescript } }
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with: { node-version: 22 }
+      - run: npm ci
+      - run: npm run typecheck
+
+  x402-guard:
+    needs: gate
+    runs-on: ubuntu-latest
+    strategy: { fail-fast: false, matrix: { node: [20, 22] } }
+    defaults: { run: { working-directory: integrations/x402/guard } }
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with: { node-version: "${{ matrix.node }}" }
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run example -- --offline
+
+  guard:
+    needs: gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with: { node-version: 22 }
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with: { python-version: "3.12" }
+      - run: pip install -e ./verifier/python
+      - run: npm --prefix verifier/typescript ci
+      - run: npm --prefix guard ci
+      - run: npm --prefix guard run typecheck
+      - run: npm --prefix guard run build
+      - run: npm --prefix guard test
+
+  prokura-guard:
+    needs: gate
+    runs-on: ubuntu-latest
+    strategy: { fail-fast: false, matrix: { node: [20, 22] } }
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with: { node-version: "${{ matrix.node }}" }
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with: { python-version: "3.12" }
+      - run: pip install -e ./verifier/python
+      - run: npm --prefix verifier/typescript ci
+      - run: npm --prefix guard ci
+      - run: npm --prefix guard run typecheck
+      - run: npm --prefix guard test
+      - run: npm --prefix guard run build
+      - run: npm --prefix examples/openai-agents-sdk ci
+      - run: npm --prefix examples/openai-agents-sdk run typecheck
+      - run: npm --prefix examples/openai-agents-sdk run demo
+      - run: npm --prefix examples/stripe-agent-toolkit ci
+      - run: npm --prefix examples/stripe-agent-toolkit run typecheck
+      - run: npm --prefix examples/stripe-agent-toolkit run demo
+      - run: npm --prefix examples/vercel-ai-sdk ci
+      - run: npm --prefix examples/vercel-ai-sdk run typecheck
+      - run: npm --prefix examples/vercel-ai-sdk run demo
+
+  publish-pypi:
+    needs:
+      - gate
+      - verifier-typescript
+      - verifier-python
+      - profile-fixtures
+      - examples-typecheck
+      - x402-guard
+      - guard
+      - prokura-guard
+    if: needs.gate.outputs.kind == 'verify'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    defaults: { run: { working-directory: verifier/python } }
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with: { python-version: "3.12" }
+      - name: Skip if this version is already on PyPI
+        id: pypi
+        run: |
+          code=$(curl -s -o /dev/null -w '%{http_code}' "https://pypi.org/pypi/prokura-verify/${VERSION}/json")
+          if [ "$code" = "200" ]; then
+            echo "prokura-verify ${VERSION} is already on PyPI; skipping"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          elif [ "$code" = "404" ]; then
+            echo "prokura-verify ${VERSION} is not on PyPI"
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "unexpected PyPI status ${code} for prokura-verify ${VERSION}"
+            exit 1
+          fi
+        env:
+          VERSION: ${{ needs.gate.outputs.version }}
+      - name: Build sdist and wheel
+        if: steps.pypi.outputs.skip != 'true'
+        run: |
+          pip install build twine
+          python -m build
+          twine check dist/*
+      - name: Publish to PyPI
+        if: steps.pypi.outputs.skip != 'true'
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          packages-dir: verifier/python/dist
+
+  publish-npm-verify:
+    needs:
+      - gate
+      - verifier-typescript
+      - verifier-python
+      - profile-fixtures
+      - examples-typecheck
+      - x402-guard
+      - guard
+      - prokura-guard
+    if: needs.gate.outputs.kind == 'verify'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    defaults: { run: { working-directory: verifier/typescript } }
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22.14.0"
+          registry-url: "https://registry.npmjs.org"
+      - name: Require Node 22.14+ and npm 11.5.1+
+        run: |
+          npm install -g npm@11.5.1
+          node -e 'const [maj,min,pat]=process.versions.node.split(".").map(Number); if (maj<22 || (maj===22 && (min<14))) { console.error(process.versions.node); process.exit(1) }'
+          npm -v | awk -F. '{ if ($1<11 || ($1==11 && $2<5) || ($1==11 && $2==5 && $3<1)) { print; exit 1 } }'
+          node -v
+          npm -v
+      - run: npm ci
+      - run: npm run build
+      - name: Skip if this version is already on npm
+        id: npm
+        run: |
+          version="${{ needs.gate.outputs.version }}"
+          if npm view "prokura-verify@${version}" version >/dev/null 2>&1; then
+            echo "prokura-verify@${version} is already on npm; skipping"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "prokura-verify@${version} is not on npm"
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Publish to npm
+        if: steps.npm.outputs.skip != 'true'
+        run: npm publish --provenance --access public
+
+  publish-npm-guard:
+    needs:
+      - gate
+      - verifier-typescript
+      - verifier-python
+      - profile-fixtures
+      - examples-typecheck
+      - x402-guard
+      - guard
+      - prokura-guard
+    if: needs.gate.outputs.kind == 'guard'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    defaults: { run: { working-directory: guard } }
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22.14.0"
+          registry-url: "https://registry.npmjs.org"
+      - name: Require Node 22.14+ and npm 11.5.1+
+        run: |
+          npm install -g npm@11.5.1
+          node -e 'const [maj,min,pat]=process.versions.node.split(".").map(Number); if (maj<22 || (maj===22 && (min<14))) { console.error(process.versions.node); process.exit(1) }'
+          npm -v | awk -F. '{ if ($1<11 || ($1==11 && $2<5) || ($1==11 && $2==5 && $3<1)) { print; exit 1 } }'
+          node -v
+          npm -v
+      - run: npm ci
+      - run: npm run build
+      - name: Skip if this version is already on npm
+        id: npm
+        run: |
+          version="${{ needs.gate.outputs.version }}"
+          if npm view "prokura-guard@${version}" version >/dev/null 2>&1; then
+            echo "prokura-guard@${version} is already on npm; skipping"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "prokura-guard@${version} is not on npm"
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Publish to npm
+        if: steps.npm.outputs.skip != 'true'
+        run: npm publish --provenance --access public
