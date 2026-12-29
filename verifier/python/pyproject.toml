@@ -1,14 +1,21 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "prokura-verify"
-version = "0.3.1"
+version = "0.4.0"
 description = "Offline verifier for Prokura Nachweis exports, authorisation evidence, signed roots and checkpoints, and Merkle inclusion proofs."
-license = { text = "Apache-2.0" }
-requires-python = ">=3.9"
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+requires-python = ">=3.10"
 dependencies = ["cryptography>=41"]
+
+[project.urls]
+Homepage = "https://prokura.network"
+Repository = "https://github.com/prokura-network/prokura-verify"
+Issues = "https://github.com/prokura-network/prokura-verify/issues"
 
 [project.optional-dependencies]
 test = ["pytest>=7"]
@@ -18,3 +25,4 @@ prokura-verify = "prokura_verify.__main__:main"
 
 [tool.setuptools]
 packages = ["prokura_verify"]
+include-package-data = false

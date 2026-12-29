@@ -1,20 +1,39 @@
 {
-  "name": "@prokura/verify",
-  "version": "0.3.1",
+  "name": "prokura-verify",
+  "version": "0.4.0",
   "description": "Offline verifier for Prokura Nachweis exports, authorisation evidence, signed roots and checkpoints, and Merkle inclusion proofs.",
   "license": "Apache-2.0",
+  "homepage": "https://prokura.network",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/prokura-network/prokura-verify.git",
+    "directory": "verifier/typescript"
+  },
+  "bugs": {
+    "url": "https://github.com/prokura-network/prokura-verify/issues"
+  },
+  "keywords": [
+    "prokura",
+    "nachweis",
+    "ed25519",
+    "offline-verifier",
+    "mcp",
+    "payments"
+  ],
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "bin": { "prokura-verify": "dist/cli.js" },
-  "files": ["dist"],
+  "files": ["dist", "README.md", "LICENSE"],
   "engines": { "node": ">=20" },
+  "publishConfig": { "access": "public" },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "node --import tsx --test test/*.test.ts",
     "verify": "tsx src/cli.ts",
-    "acp343-conformance": "tsx src/acp343-conformance.ts"
+    "acp343-conformance": "tsx src/acp343-conformance.ts",
+    "prepublishOnly": "npm run typecheck && npm run build"
   },
   "dependencies": {
     "canonicalize": "^2.1.0"

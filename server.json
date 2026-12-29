@@ -3,7 +3,7 @@
   "name": "network.prokura/authority",
   "title": "Prokura Authority",
   "description": "Power of attorney for AI agents: a no-LLM gate checks each payment against a human-signed mandate.",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "websiteUrl": "https://prokura.network",
   "icons": [
     {
