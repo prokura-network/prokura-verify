@@ -179,22 +179,17 @@ jobs:
       - name: Skip if this version is already on PyPI
         id: pypi
         run: |
-          python3 - <<'PY'
-          import json, os, urllib.error, urllib.request
-          version = os.environ["VERSION"]
-          url = f"https://pypi.org/pypi/prokura-verify/{version}/json"
-          try:
-              urllib.request.urlopen(url)
-              print(f"prokura-verify {version} is already on PyPI; skipping")
-              skip = "true"
-          except urllib.error.HTTPError as e:
-              if e.code != 404:
-                  raise
-              print(f"prokura-verify {version} is not on PyPI")
-              skip = "false"
-          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
-              out.write(f"skip={skip}\n")
-          PY
+          code=$(curl -s -o /dev/null -w '%{http_code}' "https://pypi.org/pypi/prokura-verify/${VERSION}/json")
+          if [ "$code" = "200" ]; then
+            echo "prokura-verify ${VERSION} is already on PyPI; skipping"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          elif [ "$code" = "404" ]; then
+            echo "prokura-verify ${VERSION} is not on PyPI"
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "unexpected PyPI status ${code} for prokura-verify ${VERSION}"
+            exit 1
+          fi
         env:
           VERSION: ${{ needs.gate.outputs.version }}
       - name: Build sdist and wheel
