@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.4.0 (unreleased)
+## 0.4.0 (2026-12-30)
 
 The version in this repository is 0.4.0: `server.json`, the Python package and the TypeScript package. `prokura-guard` stays 0.1.0. The git tags and the GitHub releases are created after this change is merged. The Python package now requires Python 3.10 or newer. The TypeScript package is renamed from `@prokura/verify` to `prokura-verify`. Registry packages omit the ACP #343 conformance runner, tests and fixtures. Until those packages are published, install from this repository as the README describes.
 
