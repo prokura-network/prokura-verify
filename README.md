@@ -80,7 +80,7 @@ npx prokura-guard --cap 50 --currency EUR --payees stripe.com,mollie.com --tools
 A config file works too: `npx prokura-guard --config guard.json`. On first run the CLI writes `prokura-guard.keys.json` and prints the server `did:key`. Verify the log offline:
 
 ```bash
-prokura-verify nachweis.json --server-key did:key:z6Mk...
+npx prokura-verify nachweis.json --server-key did:key:z6Mk...
 ```
 
 From a clone:
@@ -107,7 +107,7 @@ npm install prokura-verify
 npx prokura-verify nachweis.json --server-key did:key:z6MksY9Gi8N1cbigCxWyR53eLdiTUUTaxq2A1c6mZe5Lea4L
 ```
 
-From a clone:
+From the repository:
 
 ```bash
 pip install "git+https://github.com/prokura-network/prokura-verify#subdirectory=verifier/python"

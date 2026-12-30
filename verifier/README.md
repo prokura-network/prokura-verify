@@ -7,7 +7,7 @@ Two independent implementations of [`../docs/nachweis-format.md`](../docs/nachwe
 | Python 3.10+ | `pip install prokura-verify` | `prokura-verify FILE [--server-key did:key:…[,did:key:…]] [--record-hash HEX] [--json]` | `pip install -e '.[test]' && pytest` |
 | TypeScript, Node 20+ | `npm install prokura-verify` | `npx prokura-verify FILE [same options]` | `npm test` |
 
-From a clone, Python: `pip install "git+https://github.com/prokura-network/prokura-verify#subdirectory=verifier/python"`, or `cd python && pip install -e .`. TypeScript: `cd typescript && npm install`, then `npm run verify -- FILE [same options]`.
+From the repository, Python: `pip install "git+https://github.com/prokura-network/prokura-verify#subdirectory=verifier/python"`, or `cd python && pip install -e .`. TypeScript: `cd typescript && npm install`, then `npm run verify -- FILE [same options]`.
 
 `FILE` is any of the documents we sign, recognised by its `format`:
 

@@ -26,7 +26,7 @@ All keys are throwaway test keys (`TEST KEY` in the bundle `note`). They are not
 Verify offline, pinning the throwaway server key named in the bundle:
 
 ```bash
-# TypeScript
+# TypeScript, from the repository root
 npx prokura-verify fixtures/interop/ossf-66-signed-refusal-replay/refusal-original.json --server-key "$(python3 -c 'import json; print(json.load(open("fixtures/interop/ossf-66-signed-refusal-replay/refusal-original.json"))["server"])')" --json
 npx prokura-verify fixtures/interop/ossf-66-signed-refusal-replay/refusal-mutated-amount.json --server-key "$(python3 -c 'import json; print(json.load(open("fixtures/interop/ossf-66-signed-refusal-replay/refusal-mutated-amount.json"))["server"])')" --json
 npx prokura-verify fixtures/interop/ossf-66-signed-refusal-replay/refusal-mutated-payee.json --server-key "$(python3 -c 'import json; print(json.load(open("fixtures/interop/ossf-66-signed-refusal-replay/refusal-mutated-payee.json"))["server"])')" --json

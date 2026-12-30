@@ -36,7 +36,7 @@ python3 -c 'import hashlib, pathlib; p=pathlib.Path("rendered-summary.en-US.txt"
 Verify offline, pinning the throwaway server key named in the bundle:
 
 ```bash
-# TypeScript
+# TypeScript, from the repository root
 npx prokura-verify fixtures/interop/ap2-393-review-binding/bundle-allow.json --server-key "$(python3 -c 'import json; print(json.load(open("fixtures/interop/ap2-393-review-binding/bundle-allow.json"))["server"])')" --json
 npx prokura-verify fixtures/interop/ap2-393-review-binding/bundle-tampered-review-binding.json --server-key "$(python3 -c 'import json; print(json.load(open("fixtures/interop/ap2-393-review-binding/bundle-tampered-review-binding.json"))["server"])')" --json
 # from a clone: cd verifier/typescript && npm install && npm run verify -- ../../fixtures/interop/ap2-393-review-binding/bundle-allow.json --server-key ... --json

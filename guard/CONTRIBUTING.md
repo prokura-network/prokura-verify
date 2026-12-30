@@ -22,7 +22,7 @@ During development: `npx tsx src/cli.ts --cap 50 --currency EUR --payees stripe.
 On first run the CLI writes `prokura-guard.keys.json` and prints the server `did:key`. Pin that key when you verify:
 
 ```bash
-prokura-verify nachweis.json --server-key did:key:z6Mk...
+npx prokura-verify nachweis.json --server-key did:key:z6Mk...
 ```
 
 ## What it does
