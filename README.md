@@ -74,15 +74,21 @@ Add `--no-mandate` to skip the grant request (they're rate-limited). The grant b
 No account. Wrap any stdio MCP server; `tools/call` is checked against a local mandate before the downstream tool runs. ALLOW forwards the call. DENY returns an MCP tool error and does not invoke the tool. Both decisions append a signed, hash-chained record to `nachweis.json`.
 
 ```bash
+npx prokura-guard --cap 50 --currency EUR --payees stripe.com,mollie.com --tools create_refund,pay_invoice -- node your-mcp-server.js
+```
+
+A config file works too: `npx prokura-guard --config guard.json`. On first run the CLI writes `prokura-guard.keys.json` and prints the server `did:key`. Verify the log offline:
+
+```bash
+npx prokura-verify nachweis.json --server-key did:key:z6Mk...
+```
+
+From a clone:
+
+```bash
 git clone https://github.com/prokura-network/prokura-verify && cd prokura-verify/guard
 npm install && npm run build
 node dist/cli.js --cap 50 --currency EUR --payees stripe.com,mollie.com --tools create_refund,pay_invoice -- node your-mcp-server.js
-```
-
-A config file works too: `node dist/cli.js --config guard.json`. On first run the CLI writes `prokura-guard.keys.json` and prints the server `did:key`. Verify the log offline:
-
-```bash
-prokura-verify nachweis.json --server-key did:key:z6Mk...
 ```
 
 Details: [`guard/CONTRIBUTING.md`](guard/CONTRIBUTING.md). Framework wrappers (independent examples, not partnerships): [`examples/openai-agents-sdk/`](examples/openai-agents-sdk/), [`examples/stripe-agent-toolkit/`](examples/stripe-agent-toolkit/), [`examples/vercel-ai-sdk/`](examples/vercel-ai-sdk/).
@@ -92,12 +98,21 @@ Details: [`guard/CONTRIBUTING.md`](guard/CONTRIBUTING.md). Framework wrappers (i
 Download a Nachweis after a run on [prokura.network](https://prokura.network) ("download nachweis (json)"), then:
 
 ```bash
-# Python (only needs `cryptography`). Not on PyPI yet: install from this repository
-pip install "git+https://github.com/prokura-network/prokura-verify#subdirectory=verifier/python"
-# or, from a clone: cd verifier/python && pip install -e .
+# Python 3.10+ (needs `cryptography`)
+pip install prokura-verify
 prokura-verify nachweis.json --server-key did:key:z6MksY9Gi8N1cbigCxWyR53eLdiTUUTaxq2A1c6mZe5Lea4L
 
-# TypeScript. Not on npm yet: run it from a clone
+# TypeScript, Node 20+
+npm install prokura-verify
+npx prokura-verify nachweis.json --server-key did:key:z6MksY9Gi8N1cbigCxWyR53eLdiTUUTaxq2A1c6mZe5Lea4L
+```
+
+From the repository:
+
+```bash
+pip install "git+https://github.com/prokura-network/prokura-verify#subdirectory=verifier/python"
+# or: cd verifier/python && pip install -e .
+
 git clone https://github.com/prokura-network/prokura-verify && cd prokura-verify/verifier/typescript && npm install
 npm run verify -- nachweis.json --server-key did:key:z6MksY9Gi8N1cbigCxWyR53eLdiTUUTaxq2A1c6mZe5Lea4L
 ```

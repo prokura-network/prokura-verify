@@ -4,7 +4,13 @@ Zero-signup local MCP spending guardrail. Wrap any stdio MCP server, enforce a d
 
 This package is not the hosted Prokura gate. Keys are generated on this machine. Nothing is uploaded.
 
-## Quickstart from a clone
+## Quickstart
+
+```bash
+npx prokura-guard --cap 50 --currency EUR --payees stripe.com,mollie.com --tools create_refund,pay_invoice -- node your-mcp-server.js
+```
+
+From a clone:
 
 ```bash
 cd guard && npm install && npm run build
@@ -16,7 +22,7 @@ During development: `npx tsx src/cli.ts --cap 50 --currency EUR --payees stripe.
 On first run the CLI writes `prokura-guard.keys.json` and prints the server `did:key`. Pin that key when you verify:
 
 ```bash
-prokura-verify nachweis.json --server-key did:key:z6Mk...
+npx prokura-verify nachweis.json --server-key did:key:z6Mk...
 ```
 
 ## What it does
@@ -44,6 +50,12 @@ A `tools/call` with neither amount nor payee is treated as a non-payment tool: e
   "command": ["node", "your-mcp-server.js"]
 }
 ```
+
+```bash
+npx prokura-guard --config guard.json
+```
+
+From a clone:
 
 ```bash
 cd guard && npm install && npm run build

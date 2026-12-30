@@ -1,5 +1,3 @@
-Install from npm from version 0.1.0 on; before that, see the repository README for the from-a-clone install.
-
 Zero-signup local MCP spending guardrail. Wrap any stdio MCP server, enforce a deterministic mandate, and write a hash-chained Nachweis.
 
 ```bash

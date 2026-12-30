@@ -4,8 +4,10 @@ Two independent implementations of [`../docs/nachweis-format.md`](../docs/nachwe
 
 | | Install | Run | Test |
 |---|---|---|---|
-| Python 3.10+ | `pip install "git+https://github.com/prokura-network/prokura-verify#subdirectory=verifier/python"`, or `cd python && pip install -e .` from a clone | `prokura-verify FILE [--server-key did:key:…[,did:key:…]] [--record-hash HEX] [--json]` | `pip install -e '.[test]' && pytest` |
-| TypeScript, Node 20+ | `cd typescript && npm install` | `npm run verify -- FILE [same options]` | `npm test` |
+| Python 3.10+ | `pip install prokura-verify` | `prokura-verify FILE [--server-key did:key:…[,did:key:…]] [--record-hash HEX] [--json]` | `pip install -e '.[test]' && pytest` |
+| TypeScript, Node 20+ | `npm install prokura-verify` | `npx prokura-verify FILE [same options]` | `npm test` |
+
+From the repository, Python: `pip install "git+https://github.com/prokura-network/prokura-verify#subdirectory=verifier/python"`, or `cd python && pip install -e .`. TypeScript: `cd typescript && npm install`, then `npm run verify -- FILE [same options]`.
 
 `FILE` is any of the documents we sign, recognised by its `format`:
 
@@ -21,8 +23,6 @@ Two independent implementations of [`../docs/nachweis-format.md`](../docs/nachwe
 ACP PR #343 official vectors are executed separately: `npm run acp343-conformance` in `typescript/`, or `python3 -m prokura_verify.acp343_conformance` in `python/`. See [`../fixtures/interop/acp-343-approved-state-binding/CONFORMANCE.md`](../fixtures/interop/acp-343-approved-state-binding/CONFORMANCE.md).
 | `x402-signed-delivery-receipt/v1` | interop fixture: seller-signed delivery or refusal receipts on an append-only hash chain, optional buyer countersignature |
 | `agentkit-1748-baseguard402-preflight-binding/v1` | interop fixture: BaseGuard402 `x402-decision-v1` receipt joined to a nested signed `nachweis/v1` export by `mandate_id`, `intent_hash` and `requirement_digest` |
-
-Neither package is published on PyPI or npm yet.
 
 `--server-key` pins our key; after a key rotation, pass the whole ring comma-separated. Get the keys from `GET https://api.prokura.network/v1/public/keys`. Exit codes: `0` verified, including a session export whose only unchecked global links are gaps (`VERIFIED (session chain; …)`) and an intact export whose execution records lag a revocation already received (`VERIFIED (N revocation read lags …)`), `1` not verified, `2` usage or read error. A gap means the record's `prevHash` names a record this file does not contain and the mandate link in the file is intact. It proves the records and the mandate chain in the file, not that the global chain has no other records. The JSON fields are `verdict` and `globalLinksNotCheckable`. `revocationRead=LAG` (§3.8) means a revocation's `receivedAt` is before an execution's `statusAtSubmission.readAt`, or the two instants are equal and `revocationSeq` is above the sequence that read recorded. `ok` stays true. The JSON field is `revocationReadsLagging`. `revocationRead=NOT_COMPARED` means a revocation of the same mandate omits `receivedAt` or `revocationSeq`, so the read was not ordered against it. That is not `OK`, and it is not the receipt resolver's `NOT_CHECKED` (§8.4). `NOT_COMPARED` does not fail `ok` and is not counted in `revocationReadsLagging`. That is a check of values recorded in the file, not a decision about the payment. The verifiers do not compare an execution's `createdAt` with `readAt`. Records that omit the §2.4 fields are unchanged. A malformed field is exit `1`.
 

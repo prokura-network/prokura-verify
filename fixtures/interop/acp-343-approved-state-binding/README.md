@@ -44,7 +44,7 @@ prokura-verify vector-tampered-session.json --server-key "$SELLER" --json
 prokura-verify vector-tampered-claimed-match.json --server-key "$SELLER" --json
 ```
 
-From a clone, TypeScript: `cd verifier/typescript && npm run verify -- FILE --server-key "$SELLER" --json`.
+TypeScript: `npx prokura-verify FILE --server-key "$SELLER" --json`. From a clone: `cd verifier/typescript && npm run verify -- FILE --server-key "$SELLER" --json`.
 
 ## What this shows
 
