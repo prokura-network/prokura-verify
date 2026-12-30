@@ -26,15 +26,15 @@ All keys are throwaway test keys (`TEST KEY` in the bundle `note`). They are not
 Verify offline, pinning the throwaway server key named in the bundle:
 
 ```bash
-# TypeScript, from a clone
-cd verifier/typescript && npm install
-npm run verify -- ../../fixtures/interop/ossf-66-signed-refusal-replay/refusal-original.json --server-key "$(python3 -c 'import json; print(json.load(open("../../fixtures/interop/ossf-66-signed-refusal-replay/refusal-original.json"))["server"])')" --json
-npm run verify -- ../../fixtures/interop/ossf-66-signed-refusal-replay/refusal-mutated-amount.json --server-key "$(python3 -c 'import json; print(json.load(open("../../fixtures/interop/ossf-66-signed-refusal-replay/refusal-mutated-amount.json"))["server"])')" --json
-npm run verify -- ../../fixtures/interop/ossf-66-signed-refusal-replay/refusal-mutated-payee.json --server-key "$(python3 -c 'import json; print(json.load(open("../../fixtures/interop/ossf-66-signed-refusal-replay/refusal-mutated-payee.json"))["server"])')" --json
-npm run verify -- ../../fixtures/interop/ossf-66-signed-refusal-replay/refusal-mutated-amount-format.json --server-key "$(python3 -c 'import json; print(json.load(open("../../fixtures/interop/ossf-66-signed-refusal-replay/refusal-mutated-amount-format.json"))["server"])')" --json
-npm run verify -- ../../fixtures/interop/ossf-66-signed-refusal-replay/refusal-original-nfc-payee.json --server-key "$(python3 -c 'import json; print(json.load(open("../../fixtures/interop/ossf-66-signed-refusal-replay/refusal-original-nfc-payee.json"))["server"])')" --json
-npm run verify -- ../../fixtures/interop/ossf-66-signed-refusal-replay/refusal-mutated-payee-nfd.json --server-key "$(python3 -c 'import json; print(json.load(open("../../fixtures/interop/ossf-66-signed-refusal-replay/refusal-mutated-payee-nfd.json"))["server"])')" --json
-npm run verify -- ../../fixtures/interop/ossf-66-signed-refusal-replay/refusal-duplicate-amount-key.json --server-key "$(python3 -c 'import json; print(json.load(open("../../fixtures/interop/ossf-66-signed-refusal-replay/refusal-duplicate-amount-key.json"))["server"])')" --json
+# TypeScript
+npx prokura-verify fixtures/interop/ossf-66-signed-refusal-replay/refusal-original.json --server-key "$(python3 -c 'import json; print(json.load(open("fixtures/interop/ossf-66-signed-refusal-replay/refusal-original.json"))["server"])')" --json
+npx prokura-verify fixtures/interop/ossf-66-signed-refusal-replay/refusal-mutated-amount.json --server-key "$(python3 -c 'import json; print(json.load(open("fixtures/interop/ossf-66-signed-refusal-replay/refusal-mutated-amount.json"))["server"])')" --json
+npx prokura-verify fixtures/interop/ossf-66-signed-refusal-replay/refusal-mutated-payee.json --server-key "$(python3 -c 'import json; print(json.load(open("fixtures/interop/ossf-66-signed-refusal-replay/refusal-mutated-payee.json"))["server"])')" --json
+npx prokura-verify fixtures/interop/ossf-66-signed-refusal-replay/refusal-mutated-amount-format.json --server-key "$(python3 -c 'import json; print(json.load(open("fixtures/interop/ossf-66-signed-refusal-replay/refusal-mutated-amount-format.json"))["server"])')" --json
+npx prokura-verify fixtures/interop/ossf-66-signed-refusal-replay/refusal-original-nfc-payee.json --server-key "$(python3 -c 'import json; print(json.load(open("fixtures/interop/ossf-66-signed-refusal-replay/refusal-original-nfc-payee.json"))["server"])')" --json
+npx prokura-verify fixtures/interop/ossf-66-signed-refusal-replay/refusal-mutated-payee-nfd.json --server-key "$(python3 -c 'import json; print(json.load(open("fixtures/interop/ossf-66-signed-refusal-replay/refusal-mutated-payee-nfd.json"))["server"])')" --json
+npx prokura-verify fixtures/interop/ossf-66-signed-refusal-replay/refusal-duplicate-amount-key.json --server-key "$(python3 -c 'import json; print(json.load(open("fixtures/interop/ossf-66-signed-refusal-replay/refusal-duplicate-amount-key.json"))["server"])')" --json
+# from a clone: cd verifier/typescript && npm install && npm run verify -- ../../fixtures/interop/ossf-66-signed-refusal-replay/refusal-original.json --server-key ... --json
 
 # Python
 prokura-verify fixtures/interop/ossf-66-signed-refusal-replay/refusal-original.json --server-key "$(python3 -c 'import json; print(json.load(open("fixtures/interop/ossf-66-signed-refusal-replay/refusal-original.json"))["server"])')" --json

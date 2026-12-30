@@ -41,6 +41,8 @@ npm publish --access public
 
 The first npm publish of each package has to be a manual publish (or an equivalent first publish). Trusted publishing can be attached only after the package exists on npm.
 
+After a manual first npm publish, wait until `npm view <name>@<version>` finds that version before tagging. npm can take a few minutes to process the publish.
+
 ## 4. Tag that same commit
 
 ```bash

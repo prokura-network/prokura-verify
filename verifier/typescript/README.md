@@ -1,5 +1,3 @@
-Install from npm from version 0.4.0 on; before that, see the repository README for the from-a-clone install.
-
 Offline verifier for Prokura Nachweis exports, authorisation evidence, signed roots and checkpoints, and Merkle inclusion proofs.
 
 ```bash

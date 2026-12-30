@@ -1,7 +1,5 @@
 # prokura-verify 0.4.0
 
-Draft release notes. The git tag and GitHub release are created after this change is merged.
-
 ## What's new
 
 - Interop fixture packs under `fixtures/interop/` for public discussions: AP2 #393 (including TruceHQ and `review_binding`), OpenSSF #66 and #61, ACP #343 and #340, x402 #4116, and coinbase/agentkit #1748 BaseGuard402.
@@ -12,15 +10,14 @@ Draft release notes. The git tag and GitHub release are created after this chang
 
 ## Install
 
-These commands apply after the packages are on the registries. Until then, use the from-a-clone and git installs in the repository README.
-
 ```bash
 pip install prokura-verify
 npm install prokura-verify
+npx prokura-verify nachweis.json --server-key did:key:z6Mk...
 npx prokura-guard --help
 ```
 
-From a clone today:
+From a clone:
 
 ```bash
 pip install "git+https://github.com/prokura-network/prokura-verify#subdirectory=verifier/python"

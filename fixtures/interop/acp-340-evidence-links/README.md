@@ -44,7 +44,7 @@ prokura-verify vector-tampered-record-digest.json --server-key "$SERVER" --json
 prokura-verify vector-settled-amount-mismatch.json --server-key "$SERVER" --json
 ```
 
-From a clone, TypeScript: `cd verifier/typescript && npm run verify -- FILE --server-key "$SERVER" --json`.
+TypeScript: `npx prokura-verify FILE --server-key "$SERVER" --json`. From a clone: `cd verifier/typescript && npm run verify -- FILE --server-key "$SERVER" --json`.
 
 Recompute a carried-octet digest:
 
